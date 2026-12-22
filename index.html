@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#a9cfd6">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="description" content="One-thumb golf. Play a hole, beat your friends.">
+<meta name="description" content="One-thumb golf. Play three holes, send the link, beat your friends.">
 <title>Three Pins</title>
 <script>
 // GitHub Pages lets phones keep an old page for ten minutes, and an open tab for days.
 // So the page asks which version is newest, and swaps itself for it when no shot is in progress.
 (function () {
-  var mine = '10', busy = false;
-  function calm(back) { var a = document.getElementById('app'); return !a || /^(load|title|sorry)$/.test(a.dataset.state) || (back && a.dataset.state === 'done'); }
+  var mine = '12', busy = false;
+  function calm(back) { var a = document.getElementById('app'); return !a || /^(load|title|sorry|invite|board|list|oops)$/.test(a.dataset.state) || (back && a.dataset.state === 'done'); }
   window.__checkUpdate = function (back) {
     if (busy || !window.fetch) return; busy = true;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (v) {
@@ -27,14 +27,20 @@
   window.addEventListener('pageshow', function (e) { if (e.persisted) window.__checkUpdate(true); });
 })();
 </script>
+<meta property="og:title" content="Three Pins: can you beat this?">
+<meta property="og:description" content="Three holes of golf, one thumb, about three minutes. Nothing to install.">
+<meta property="og:image" content="https://fisher29norris.github.io/three-pins/cover.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <script type="module" crossorigin src="./assets/index-C9h7SlkL.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-B0FmD7t_.css">
+  <script type="module" crossorigin src="./assets/index-CrOQd7vf.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CkCebbUG.css">
 </head>
 <body>
 <div id="app" data-state="load">
   <canvas id="gl" aria-label="Golf course"></canvas>
   <svg id="swing" aria-hidden="true"></svg>
+  <div id="tags"></div>
   <div id="labels"><div id="pinLab" class="lab"><b></b><i></i></div><div id="landLab" class="lab"><b></b><i></i></div></div>
   <header id="top">
     <div id="holeCard" class="card"><span class="flagno">1</span><span class="hc"><b id="hName"></b><small id="hInfo"></small></span></div>
@@ -56,23 +62,51 @@
   </footer>
   <section id="title" class="screen">
     <h1><svg viewBox="0 0 96 74" aria-hidden="true"><g stroke="#17352b" stroke-width="4" stroke-linecap="round"><path d="M14 70V22"/><path d="M44 70V8"/><path d="M74 70V28"/></g><path fill="#f0583a" d="M16 22l20 7-20 8z"/><path fill="#f2b632" d="M46 8l24 8.500-24 9z"/><path fill="#2f7f86" d="M76 28l18 6.500-18 7z"/></svg>Three<br>Pins</h1>
-    <p>One thumb. A few good swings.</p>
-    <button id="bPlay" class="cta">Play the hole</button>
-    <small id="ver">Version 10</small>
+    <p>Three holes. Send the link. Settle it.</p>
+    <div class="tbtns">
+      <button id="bResume" class="cta" hidden></button>
+      <button id="bPlay" class="cta">Play 3 holes</button>
+      <div class="pair"><button id="bPass" class="alt">Pass and play</button><button id="bFree" class="alt">Practice</button></div>
+      <div class="foot"><button id="bList" class="link" hidden>Your challenges</button><small id="ver">Version 12</small></div>
+    </div>
   </section>
   <section id="done" class="screen">
     <div class="sheet"><small id="dHole"></small><h2 id="dName"></h2>
       <div id="dBig"><b id="dScore"></b><span id="dVs"></span></div><div id="dNum"></div>
       <div id="dStats"><div><b></b><small>Drive</small></div><div><b></b><small>Putts</small></div><div><b></b><small>Perfect hits</small></div></div>
-      <p id="dLine"></p><button id="bAgain" class="cta">Play it again</button></div>
+      <p id="dLine"></p><div id="dRound"></div><button id="bAgain" class="cta">Play it again</button><button id="bHome" class="link">Back to the start</button></div>
   </section>
+  <section id="who" class="screen top"><div class="sheet">
+    <h2 id="wTitle"></h2><small id="wNote"></small>
+    <input id="wName" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" placeholder="Your name" aria-label="Your name">
+    <div id="wColors" class="colors"></div>
+    <div id="wTwin" hidden><p id="wTwinText"></p><div class="pair"><button id="wYes" class="alt">That's me</button><button id="wNo" class="alt">Not me</button></div></div>
+    <button id="wGo" class="cta"></button><button id="wBack" class="link">Back</button>
+  </div></section>
+  <section id="pass" class="screen top"><div class="sheet">
+    <h2>Who's playing?</h2><small>One phone. Everyone plays the hole, then pass it on.</small>
+    <div id="pRows"></div><button id="pAdd" class="link">Add a player</button>
+    <button id="pGo" class="cta">Start</button><button id="pBack" class="link">Back</button>
+  </div></section>
+  <section id="hand" class="screen"><div class="sheet"><small id="aHole"></small><p>Pass the phone to</p><h2 id="aName"></h2><div id="aTable"></div><button id="aGo" class="cta">I'm ready</button></div></section>
+  <section id="invite" class="screen"><div class="sheet"><h2 id="iTitle"></h2><p id="iLine"></p><div id="iTable"></div><button id="iGo" class="cta"></button><button id="iHome" class="link">Not now</button></div></section>
+  <section id="board" class="screen"><div class="sheet">
+    <h2 id="bTitle"></h2><p id="bLine"></p><div class="scroll"><div id="bTable"></div></div>
+    <button id="bShare" class="cta"></button>
+    <div class="pair"><button id="bPic" class="alt">Picture</button><button id="bNew" class="alt">New challenge</button></div>
+    <div class="foot"><button id="bReplay" class="link">Play again</button><button id="bOther" class="link">Add a player</button><button id="bDone" class="link">Home</button></div>
+  </div></section>
+  <section id="list" class="screen"><div class="sheet"><h2>Your challenges</h2><div class="scroll" id="lRows"></div><button id="lBack" class="cta">Back</button></div></section>
+  <section id="oops" class="screen"><div class="sheet"><h2 id="oTitle"></h2><p id="oLine"></p><button id="oGo" class="cta">Play 3 new holes</button><button id="oHome" class="link">Home</button></div></section>
+  <section id="pic" class="screen"><img id="pImg" alt="Results picture"><p id="pTip"></p><button id="pShare" class="cta">Share picture</button><button id="pClose" class="link">Close</button></section>
   <section id="menu" class="screen"><div class="sheet">
     <div class="mhead"><h2>Settings</h2><button id="mClose" class="round" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <button id="mSound" class="row" role="switch"><span>Sound</span><i class="sw"></i></button>
     <div class="row col"><span>Graphics</span><div id="mGfx" class="seg"><button data-q="auto">Auto</button><button data-q="low">Low</button><button data-q="medium">Med</button><button data-q="high">High</button></div><small id="mGfxNote"></small></div>
+    <button id="mName" class="row"><span>Your name and color</span><svg viewBox="0 0 24 24"><path d="M9.500 5.500L16 12l-6.500 6.500"/></svg></button>
     <button id="mHints" class="row"><span>Show the tips again</span><svg viewBox="0 0 24 24"><path d="M9.500 5.500L16 12l-6.500 6.500"/></svg></button>
     <button id="mRestart" class="row"><span>Restart this hole</span><svg viewBox="0 0 24 24"><path d="M9.500 5.500L16 12l-6.500 6.500"/></svg></button>
-    <button id="mLeave" class="row"><span>Back to the start screen</span><svg viewBox="0 0 24 24"><path d="M9.500 5.500L16 12l-6.500 6.500"/></svg></button>
+    <button id="mLeave" class="row"><span id="mLeaveText">Back to the start screen</span><svg viewBox="0 0 24 24"><path d="M9.500 5.500L16 12l-6.500 6.500"/></svg></button>
   </div></section>
   <section id="sorry" class="screen"><div class="sheet"><h2>This phone can't draw the course</h2><p id="sorryText">Three Pins needs 3D graphics, and this browser has them switched off or missing. Try opening the link in Safari or Chrome, or restart your phone.</p><button id="bReload" class="cta">Try again</button></div></section>
   <div id="load"><i></i></div>
