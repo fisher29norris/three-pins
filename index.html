@@ -12,18 +12,19 @@
 // So the page asks which version is newest, and swaps itself for it when no shot is in progress.
 (function () {
   var mine = '%BUILD%', busy = false;
-  function calm() { var a = document.getElementById('app'); return !a || /^(load|title|done|sorry)$/.test(a.dataset.state); }
-  window.__checkUpdate = function () {
+  function calm(back) { var a = document.getElementById('app'); return !a || /^(load|title|sorry)$/.test(a.dataset.state) || (back && a.dataset.state === 'done'); }
+  window.__checkUpdate = function (back) {
     if (busy || !window.fetch) return; busy = true;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (v) {
-      busy = false; if (!v || !/^\d+$/.test(v.build) || +v.build <= +mine || !calm()) return;
+      busy = false; if (!v || !/^\d+$/.test(v.build) || +v.build <= +mine) return;
       var u = new URL(location.href); if (u.searchParams.get('v') === v.build) return; // already tried: never loop
-      u.searchParams.set('v', v.build); location.replace(u.href);
+      u.searchParams.set('v', v.build);
+      if (calm(back)) location.replace(u.href); else window.__newer = u.href; // picked up by Play it again
     }).catch(function () { busy = false; });
   };
   window.__checkUpdate();
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) window.__checkUpdate(); });
-  window.addEventListener('pageshow', function (e) { if (e.persisted) window.__checkUpdate(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) window.__checkUpdate(true); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted) window.__checkUpdate(true); });
 })();
 </script>
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
