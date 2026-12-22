@@ -85,7 +85,7 @@ function treeGeo(kind, k, rich) {
     for (let i = 0; i < 16; i++) { const a = i * 2.4, q = Math.sqrt((i + 0.4) / 16), y = (1 - q * q) * 0.5 - 0.1 + (R() - 0.5) * 0.3; blobs.push([Math.cos(a) * q * k.canR * 0.7, k.canY + y * k.canH, Math.sin(a) * q * k.canR * 0.7, k.canR * (0.29 + R() * 0.08), 0.7]); }
   }
   const oak = kind === 'oak';
-  blobs.forEach((q, i) => b.solid(lump(q[3] * (rich ? 0.84 : 0.95), q[4], 40 + i, rich ? 1 : 0).translate(q[0], q[1], q[2]), oak ? '#1c2a0c' : '#16290f', oak ? '#51651f' : '#38581f', lo, hi, 1, mid));
+  blobs.forEach((q, i) => b.solid(lump(q[3] * (rich ? 0.84 : 0.95), q[4], 40 + i, rich ? 1 : 0).translate(q[0], q[1], q[2]), oak ? '#33431a' : '#20391a', oak ? '#74792c' : '#4d7428', lo, hi, 1, mid));
   const per = oak ? 34 : rich ? 24 : 10, size = oak ? 0.66 : rich ? 0.64 : 0.9;
   for (const q of blobs) for (let i = 0; i < per; i++) {
     const y = 1 - ((i + 0.5) / per) * 1.75, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.4 + q[0], d = V(Math.cos(a) * r, y, Math.sin(a) * r);
@@ -151,11 +151,11 @@ export function buildTrees(course, terrain, uniforms, atlas) {
       const v = 0.82 + h2 * 0.34, warm = kind === 'round' && h > 0.84 ? 0.35 : 0; // the odd tree already turning
       m.setColorAt(i, c.setRGB(v * (1.02 + warm), v * (1 - warm * 0.1), v * (0.9 - warm * 0.6)));
     });
-    m.castShadow = true; m.frustumCulled = false; m.userData.near = near; group.add(m);
+    m.castShadow = true; m.frustumCulled = false; m.userData.near = near; m.userData.oak = kind === 'oak'; group.add(m);
   }
   return {
     group,
-    setLevel(k) { for (const m of group.children) { const g = m.geometry, s = g.userData.solid, c = g.attributes.position.count - s; g.setDrawRange(0, s + Math.round((c / 6) * (m.userData.near ? k : k * 0.8)) * 6); if (!m.userData.near) m.count = Math.round(m.instanceMatrix.count * Math.min(1, 0.45 + k * 0.6)); } },
+    setLevel(k) { for (const m of group.children) { const g = m.geometry, s = g.userData.solid, c = g.attributes.position.count - s; g.setDrawRange(0, s + Math.round((c / 6) * (m.userData.oak ? Math.max(0.85, k) : m.userData.near ? k : k * 0.8)) * 6); if (!m.userData.near) m.count = Math.round(m.instanceMatrix.count * Math.min(1, 0.45 + k * 0.6)); } },
   };
 }
 

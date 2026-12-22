@@ -1,6 +1,6 @@
 // Low, medium and high. Only scenery, shadows, reflections, particles and sharpness change.
 export const LEVELS = {
-  low: { name: 'Low', scale: 1.35, grass: 0.16, leaves: 0.4, plants: 0.3, particles: 0.45, shadow: 1024, mirror: 0 },
+  low: { name: 'Low', scale: 1.35, grass: 0.16, leaves: 0.55, plants: 0.3, particles: 0.45, shadow: 1024, mirror: 0 },
   medium: { name: 'Medium', scale: 1.7, grass: 0.5, leaves: 0.68, plants: 0.7, particles: 0.75, shadow: 2048, mirror: 128 },
   high: { name: 'High', scale: 2, grass: 1, leaves: 1, plants: 1, particles: 1, shadow: 4096, mirror: 256 },
 };
