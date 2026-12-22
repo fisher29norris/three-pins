@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#a9cfd6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="description" content="One-thumb golf. Play a hole, beat your friends.">
+<title>Three Pins</title>
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./src/ui/style.css">
+</head>
+<body>
+<div id="app" data-state="load">
+  <canvas id="gl" aria-label="Golf course"></canvas>
+  <svg id="swing" aria-hidden="true"></svg>
+  <div id="labels"><div id="pinLab" class="lab"><b></b><i></i></div><div id="landLab" class="lab"><b></b></div></div>
+  <header id="top">
+    <div id="holeCard" class="card"><span class="flagno">1</span><span class="hc"><b id="hName"></b><small id="hInfo"></small></span></div>
+    <div id="wind" class="card"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17.5"/><path id="windArr" d="M20 5 L29 25 L20 20.5 L11 25 Z"/></svg><span><b id="windN"></b><small>mph wind</small></span></div>
+  </header>
+  <div id="side">
+    <button id="bMute" class="round" aria-label="Sound"><svg viewBox="0 0 24 24"><path class="f" d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.8a7.4 7.4 0 0 1 0 10.4"/><path class="off" d="M15.5 9.7l5 5M20.5 9.7l-5 5"/></svg></button>
+    <button id="bLook" class="round" aria-label="View target"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle class="f" cx="12" cy="12" r="3"/></svg></button>
+  </div>
+  <div id="toast" aria-live="polite"><b></b><small></small></div>
+  <div id="hint"><span></span></div>
+  <footer id="bar">
+    <button id="cPrev" class="round big" aria-label="Longer club"><svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>
+    <div id="club" class="card"><b id="cName"></b><small id="cInfo"></small></div>
+    <button id="cNext" class="round big" aria-label="Shorter club"><svg viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button>
+  </footer>
+  <section id="title" class="screen">
+    <h1><svg viewBox="0 0 96 74" aria-hidden="true"><g stroke="#17352b" stroke-width="4" stroke-linecap="round"><path d="M14 70V22"/><path d="M44 70V8"/><path d="M74 70V28"/></g><path fill="#f0583a" d="M16 22l20 7-20 8z"/><path fill="#f2b632" d="M46 8l24 8.500-24 9z"/><path fill="#2f7f86" d="M76 28l18 6.500-18 7z"/></svg>Three<br>Pins</h1>
+    <p>One thumb. A few good swings.</p>
+    <button id="bPlay" class="cta">Play the hole</button>
+  </section>
+  <section id="done" class="screen">
+    <div class="sheet"><small id="dHole"></small><h2 id="dName"></h2><div id="dNum"></div><p id="dLine"></p><button id="bAgain" class="cta">Play it again</button></div>
+  </section>
+  <section id="sorry" class="screen"><div class="sheet"><h2>This phone can't draw the course</h2><p id="sorryText">Three Pins needs 3D graphics, and this browser has them switched off or missing. Try opening the link in Safari or Chrome, or restart your phone.</p><button id="bReload" class="cta">Try again</button></div></section>
+  <div id="turn"><b>Turn your phone upright</b></div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+import { buildCourse, SURFACE_NAME } from '../src/sim/course.js';
+import hole from '../src/sim/holes/old-oak.js';
+import { simulate } from '../src/sim/ball.js';
+import { CLUBS, YD } from '../src/sim/clubs.js';
+const c = buildCourse(hole);
+console.log('trees', c.trees.length);
+const env = { pin: { x: 38, z: -297 }, wind: { x: 0, z: 0 } };
+const run = (from, s, l) => { const t = performance.now(); const r = simulate(c, from, s, env); const e = r.end;
+  const d = Math.hypot(e.x - from.x, e.z - from.z), land = r.path.subarray(Math.floor(r.carryT * 120) * 3);
+  console.log(l, 'carry', (Math.hypot(land[0] - from.x, land[2] - from.z) / YD).toFixed(0), 'total', (d / YD).toFixed(1), 'apex', (r.apex - c.height(from.x, from.z)).toFixed(0), 'T', (r.path.length / 3 / 120).toFixed(1), SURFACE_NAME[r.surface], 'end', e.x.toFixed(1), (-e.z).toFixed(1), r.holed ? 'HOLED' : '', r.penalty ? 'PEN' : '', r.events.map((q) => q.type[0]).join(''), (performance.now() - t).toFixed(0) + 'ms'); return r; };
+const A = (deg) => Math.round((deg / 360) * 65536);
+for (let i = 0; i < 9; i++) run({ x: 0, z: 0 }, { c: i, a: 0, p: 1000, k: 60 }, CLUBS[i].name);
+run({ x: 0, z: 0 }, { c: 0, a: A(7.5), p: 1000, k: 0 }, 'bold');
+for (const k of [-1000, -500, -200, 200, 500, 1000]) run({ x: 0, z: 0 }, { c: 0, a: 0, p: 1000, k }, 'miss ' + k);
+console.log('approach');
+for (const [i, d] of [[7, 118], [8, 104], [9, 86], [10, 68], [11, 48]]) { const y = d * YD; const dx = 0.35, dz = 0.94;
+  run({ x: 38 - dx * y, z: -(297 - dz * y) }, { c: i, a: A(20.4), p: 1000, k: 100 }, CLUBS[i].name); }
+console.log('chips'); for (const p of [300, 500, 700]) run({ x: 38, z: -282 }, { c: 12, a: 0, p, k: 100 }, 'chip ' + p);
+console.log('putts'); for (const cm of [250, 300, 350, 450, 600, 800]) run({ x: 38, z: -294.4 }, { c: 13, a: 0, p: cm, k: 0 }, 'putt ' + cm);
+for (const deg of [0, .5, 1, 1.5, 2, 2.5]) run({ x: 38, z: -294.4 }, { c: 13, a: A(deg), p: 330, k: 0 }, 'aim ' + deg);
