@@ -305,10 +305,17 @@ function startPull() {
   const [bx, by] = ballScreen(), tp = tgt / full;
   // The track stretches to suit the target, so a 20 yard pitch isn't a twitch of the thumb.
   const max = putt ? 1 : tp > 0.84 ? 1.1 : tp * 1.3;
-  // Fit the full pull between the thumb and the bottom edge, whatever the phone size.
-  const len = Math.max(105, Math.min(215, H - by - 60, H - ptr.y - 14));
-  ptr.full = len / max; ptr.max = max; locked = false;
-  meter.showPull(clamp(bx, 172, W - 60), by, Math.min(215, H - by - 60) / max, max, putt ? 0 : tp); app.classList.add('pulling'); $('bar').style.opacity = 0; showPower();
+  // Finger travel for a whole pull: as long as fits between the thumb and the bottom edge.
+  ptr.full = Math.max(105, Math.min(215, H - ptr.y - 14)) / max; ptr.max = max; locked = false;
+  dialX = clamp(bx, 138, W - 138); dialY = by;
+  if (putt) {
+    // Never cover the hole: on short putts the dial sits beyond it.
+    tmp.copy(pinObj.group.position).project(camera); const hy = (-tmp.y * 0.5 + 0.5) * H;
+    if (hy > by - meter.R - 45) dialY = hy - 38;
+  }
+  // Wherever the pull starts, the dial stays above the thumb.
+  dialY = clamp(Math.min(dialY, ptr.y + 12), putt ? 205 : Math.min(265, H * 0.42), H);
+  meter.showPull(dialX, dialY, max, putt ? 0 : tp); app.classList.add('pulling'); $('bar').style.opacity = 0; showPower();
   if (!(seenHints & (putt ? 2 : 1))) hint(putt ? 'Match the line to the hole, then let go' : 'Let go on the gold mark', true); else hint('');
 }
 function showPower() {
@@ -324,11 +331,10 @@ function release() {
   app.classList.remove('pulling'); $('bar').style.opacity = ''; sfx.lock();
   if (putt) { pendingShot = makeShot(0); taught(2); hint(''); meter.hide(); setState('swing'); prepare(); return; }
   const s = surf();
-  const [bx, by] = ballScreen();
   if (locked) power = tgt / full;
   zone = timingZone(power, locked);
   const off = yards(power * full) - yards(tgt);
-  meter.showDial(clamp(bx, 140, W - 140), by, zone, locked ? 'On target' : power > 1 ? 'Overswing' : `${Math.abs(off)} yd ${off > 0 ? 'long' : 'short'}`, locked); meter.setNeedle(-1);
+  meter.showDial(dialX, dialY, zone, locked ? 'On target' : power > 1 ? 'Overswing' : `${Math.abs(off)} yd ${off > 0 ? 'long' : 'short'}`, locked); meter.setNeedle(-1);
   // Needle speed, in half-widths per second. More power or a bad lie makes it quicker.
   const v = (1.75 + 0.5 * power + (power > 1 ? 5 * (power - 1) : 0)) * (s === S.ROUGH || s === S.SAND ? 1.12 : s === S.DEEP ? 1.22 : 1) * [1, 1.08, 1.16][spin];
   timing = { t0: (manual ? now : performance.now() / 1000) + 0.32, v };
@@ -559,7 +565,7 @@ function step(dt) {
   pinShow += ((hidePin ? 0 : 1) - pinShow) * Math.min(1, dt * 5); pinObj.top.visible = pinShow > 0.03; pinObj.top.position.y = (1 - pinShow) * 1.6; pinObj.top.scale.multiplyScalar(0.3 + 0.7 * pinShow);
   labels(showAim);
 }
-let wish = 0, tgt = 0, full = 1, spin = 0, zone = 1, locked = false, swapTo = null, meterLeft = 0, landLen = 0, lookOut = 0;
+let dialX = 0, dialY = 0, wish = 0, tgt = 0, full = 1, spin = 0, zone = 1, locked = false, swapTo = null, meterLeft = 0, landLen = 0, lookOut = 0;
 const reach = () => (putt ? dist : tgt);
 function toggleLook() { look = !look; lookOut = 0.8; $('bLook').classList.toggle('sel', look); $('bLook').lastElementChild.textContent = look ? 'Done' : putt ? 'Hole' : 'Landing'; if (look) seenLook = true; else if (seenLook && !putt) taught(4); hints(); }
 
@@ -586,6 +592,8 @@ function labels(on) {
   }
   const a = place($('pinLab'), p.x, putt ? p.y + 0.05 : p.y + 2.3 * sc, p.z, on, putt ? -26 : 0);
   const lx = ball.x + dir.x * landLen, lz = ball.z + dir.z * landLen, b = place($('landLab'), lx, ground(lx, lz), lz, on && !putt, look ? 62 : 13);
+  // On short screens the dial already says the distance, so the label steps aside.
+  if (b && power > 0 && b[1] + 30 > dialY - meter.R - 18) $('landLab').classList.remove('show');
   if (a) { if (b && Math.abs(a[0] - b[0]) < a[2] + b[2] + 4) b[1] = Math.max(b[1], a[1] + 12); $('pinLab').style.transform = `translate(${a[0]}px,${a[1] - 9}px) translate(-50%,-100%)`; }
   if (b) $('landLab').style.transform = `translate(${b[0]}px,${b[1]}px) translate(-50%,0)`;
 }
