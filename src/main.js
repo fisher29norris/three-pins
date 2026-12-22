@@ -124,7 +124,7 @@ const cur = { pos: new THREE.Vector3(0, 12, 10), look: new THREE.Vector3(0, 0, -
 let tween = null, clubAng = 0, clubShow = 0, slopeShow = 0, pinShow = 1, shake = 0, aimYaw = 0;
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3();
 
-function setState(s) { state = s; stateT = 0; app.dataset.state = s; dirty = true; }
+function setState(s) { state = s; stateT = 0; app.dataset.state = s; dirty = true; if (s === 'done') window.__checkUpdate?.(); }
 
 function newHole() {
   const seed = query.has('seed') ? +query.get('seed') : (Math.random() * 1e9) | 0, R = rng(seed);

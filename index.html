@@ -7,6 +7,25 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="description" content="One-thumb golf. Play a hole, beat your friends.">
 <title>Three Pins</title>
+<script>
+// GitHub Pages lets phones keep an old page for ten minutes, and an open tab for days.
+// So the page asks which version is newest, and swaps itself for it when no shot is in progress.
+(function () {
+  var mine = '%BUILD%', busy = false;
+  function calm() { var a = document.getElementById('app'); return !a || /^(load|title|done|sorry)$/.test(a.dataset.state); }
+  window.__checkUpdate = function () {
+    if (busy || !window.fetch) return; busy = true;
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (v) {
+      busy = false; if (!v || !/^\d+$/.test(v.build) || +v.build <= +mine || !calm()) return;
+      var u = new URL(location.href); if (u.searchParams.get('v') === v.build) return; // already tried: never loop
+      u.searchParams.set('v', v.build); location.replace(u.href);
+    }).catch(function () { busy = false; });
+  };
+  window.__checkUpdate();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) window.__checkUpdate(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted) window.__checkUpdate(); });
+})();
+</script>
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./src/ui/style.css">
 </head>
@@ -36,6 +55,7 @@
     <h1><svg viewBox="0 0 96 74" aria-hidden="true"><g stroke="#17352b" stroke-width="4" stroke-linecap="round"><path d="M14 70V22"/><path d="M44 70V8"/><path d="M74 70V28"/></g><path fill="#f0583a" d="M16 22l20 7-20 8z"/><path fill="#f2b632" d="M46 8l24 8.500-24 9z"/><path fill="#2f7f86" d="M76 28l18 6.500-18 7z"/></svg>Three<br>Pins</h1>
     <p>One thumb. A few good swings.</p>
     <button id="bPlay" class="cta">Play the hole</button>
+    <small id="ver">Version %BUILD%</small>
   </section>
   <section id="done" class="screen">
     <div class="sheet"><small id="dHole"></small><h2 id="dName"></h2><div id="dNum"></div><p id="dLine"></p><button id="bAgain" class="cta">Play it again</button></div>
