@@ -2,7 +2,7 @@
 // that the club holds still, and that the ball never sinks into the ground.
 import { open } from './play.mjs';
 const g = await open({ params: 'manual&seed=7&at=0,0' }); const { page, run, until } = g;
-await page.evaluate(() => localStorage.setItem('tp.taught', 7)); await page.reload(); await page.waitForFunction(() => window.__tp);
+await page.evaluate(() => localStorage.setItem('tp.taught', 7)); await page.reload(); await page.waitForFunction(() => window.__tp, null, { timeout: 60000 });
 await page.click('#bPlay'); await until('aim'); await run(1);
 for (let i = 0; i < 12 && !(await page.isDisabled('#cPrev')); i++) { await page.tap('#cPrev'); await run(.5); }
 const seen = new Set();

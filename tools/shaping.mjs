@@ -1,7 +1,7 @@
 // Drives target moving, the gold mark, the timing zone and spin with real touches.
 import { open } from './play.mjs';
 const g = await open({ params: 'manual&seed=7&at=22,318', size: (process.argv[2] || '390x844').split('x').map(Number) }); const { page, run, until, snap } = g, tag = process.argv[3] || 'z';
-await page.evaluate(() => localStorage.setItem('tp.taught', 31)); await page.reload(); await page.waitForFunction(() => window.__tp);
+await page.evaluate(() => localStorage.setItem('tp.taught', 31)); await page.reload(); await page.waitForFunction(() => window.__tp, null, { timeout: 60000 });
 const q = () => page.evaluate(() => { const s = __tp.s; return { state: s.state, club: s.drawn, target: +(s.tgt / .9144).toFixed(1), full: +(s.full / .9144).toFixed(0), aim: +s.aim.toFixed(3), power: +s.power.toFixed(3), locked: s.locked, zone: +s.zone.toFixed(2), speed: s.v && +s.v.toFixed(2), spin: s.spin }; });
 const [W, H] = [page.viewportSize().width, page.viewportSize().height];
 const drag = async (x0, y0, x1, y1, up = true) => { await page.mouse.move(x0, y0); await page.mouse.down(); for (let i = 1; i <= 20; i++) { await page.mouse.move(x0 + (x1 - x0) * i / 20, y0 + (y1 - y0) * i / 20); await run(1 / 60); } if (up) await page.mouse.up(); };

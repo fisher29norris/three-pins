@@ -1,6 +1,6 @@
 import { open } from './play.mjs';
 const g = await open({ params: 'manual&seed=1234' }); const { page, run, until, snap, S } = g;
-await page.evaluate(() => { localStorage.setItem('tp.taught', 3); }); await page.reload(); await page.waitForFunction(() => window.__tp);
+await page.evaluate(() => { localStorage.setItem('tp.taught', 3); }); await page.reload(); await page.waitForFunction(() => window.__tp, null, { timeout: 60000 });
 await page.click('#bPlay'); await until('settle'); await run(1.35); await snap('f-peek'); await until('aim'); await run(.5);
 await page.click('#bLook'); await run(1.5); await snap('f-look'); await page.click('#bLook'); await run(1);
 const plan = [[1.0, 700], [.9, 120], [.9, 40], [1.1, 0], [1.1, 0], [1.1, 0], [1.1, 0], [1.1, 0]]; let i = 0;

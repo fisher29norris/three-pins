@@ -26,7 +26,9 @@ export function overviewPose(x, z, dirx, dirz, len, ground) {
  * The whole shot is known before the ball moves, so the camera path is planned in one go,
  * lifted over trees and hills, then smoothed. That is why it never jerks.
  */
-export function planShot(shot, from, start, dirx, dirz, pin, course, ground) {
+export function planShot(...a) { const it = planSteps(...a); let r; do r = it.next(); while (!r.done); return r.value; }
+/** The same plan, in slices. */
+export function* planSteps(shot, from, start, dirx, dirz, pin, course, ground) {
   const HZ = 30, path = shot.path, T = (path.length / 3 - 1) * shot.dt, tail = 1.2;
   const n = Math.ceil((T + tail) * HZ) + 2;
   const P = new Float32Array(n * 3), L = new Float32Array(n * 3);
@@ -52,6 +54,7 @@ export function planShot(shot, from, start, dirx, dirz, pin, course, ground) {
   let ox = dirx, oz = dirz;
   for (let i = 0; i < n; i++) {
     const t = i / HZ;
+    if ((i & 15) === 0) yield;
     P.set([p.x, p.y, p.z], i * 3); L.set([l.x, l.y, l.z], i * 3);
     for (let s = 0; s < sub; s++) {
       const tt = t + s * dt;
@@ -93,6 +96,7 @@ export function planShot(shot, from, start, dirx, dirz, pin, course, ground) {
     const lift = new Float32Array(n), a = V(), c = V();
     const near = course.trees.filter((t) => { for (let i = 0; i < n; i += 6) if (Math.hypot(P[i * 3] - t.x, P[i * 3 + 2] - t.z) < 28) return true; return false; });
     for (let i = 0; i < n; i++) {
+      if ((i & 15) === 0) yield;
       a.fromArray(P, i * 3); ballAt(i / HZ, c);
       let up = Math.max(0, ground(a.x, a.z) + 1.4 - a.y);
       for (; up < 16; up += 1.2) {

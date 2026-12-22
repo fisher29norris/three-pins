@@ -2,7 +2,7 @@ import { open } from './play.mjs';
 const shots = JSON.parse(process.argv[2]);
 for (const c of shots) {
   const g = await open({ params: `manual&seed=${c.seed ?? 7}&at=${c.at}`, size: c.size || [390, 844] }); const { page, run, until, snap, S } = g;
-  await page.evaluate((h) => localStorage.setItem('tp.taught', h), c.hints ?? 3); await page.reload(); await page.waitForFunction(() => window.__tp); await page.evaluate(()=>{window.__film=1});
+  await page.evaluate((h) => localStorage.setItem('tp.taught', h), c.hints ?? 3); await page.reload(); await page.waitForFunction(() => window.__tp, null, { timeout: 60000 }); await page.evaluate(()=>{window.__film=1});
   await page.click('#bPlay'); await until('aim'); await run(1.2); await snap(c.n + '-0');
   const s = await S(); console.log(c.n, JSON.stringify(s));
   if (c.pow) {

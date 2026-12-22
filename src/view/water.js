@@ -1,0 +1,78 @@
+import * as THREE from 'three';
+import { SKY_GLSL } from './look.js';
+
+/** Tiling ripple normals, made from a handful of whole-number waves so the edges meet. */
+function rippleTexture() {
+  const N = 256, out = new Uint8Array(N * N * 4), W = [];
+  let s = 11; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 26; i++) { const a = r() * 6.283, f = 2 + r() * 13; W.push([Math.round(Math.cos(a) * f), Math.round(Math.sin(a) * f), r() * 6.283, 1 / (1 + f * 0.35)]); }
+  const sin = new Float32Array(1024).map((_, i) => Math.cos((i / 1024) * Math.PI * 2));
+  for (let y = 0, k = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let dx = 0, dy = 0; for (const [a, b, p, m] of W) { const c = sin[(((a * x + b * y) * 4 + p * 163) | 0) & 1023] * m; dx += c * a; dy += c * b; }
+    out[k++] = 128 + dx * 4.6; out[k++] = 128 + dy * 4.6; out[k++] = 255; out[k++] = 255;
+  }
+  const t = new THREE.DataTexture(out, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+}
+
+export function buildWater(course, terrain, uniforms) {
+  const def = course.def, group = new THREE.Group(), rip = rippleTexture();
+  const U = { uRip: { value: rip }, uCube: { value: null }, uCubeOn: { value: 0 }, uCubeAt: { value: new THREE.Vector3() }, uRing: { value: new THREE.Vector4(0, 0, -99, 0) } };
+  const cam = {}; let rt = null;
+  for (const w of def.water) {
+    const g = new THREE.PlaneGeometry(w.rx * 2 + 20, w.rd * 2 + 20); g.rotateX(-Math.PI / 2);
+    U.uCubeAt.value.set(w.x, def.waterLevel + 1.3, -w.d);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, fog: true,
+      uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), U, terrain.shared, { uT: uniforms.time, uWind: uniforms.wind }),
+      vertexShader: `varying vec3 w; varying vec3 vFogV; void main(){ vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; vec4 mvPosition = viewMatrix * p; vFogV = mvPosition.xyz; gl_Position = projectionMatrix * mvPosition; }`,
+      fragmentShader: `varying vec3 w; uniform float uT; uniform vec2 uWind; uniform sampler2D uRip; uniform sampler2D uGeo; uniform vec4 uB; uniform samplerCube uCube; uniform float uCubeOn; uniform vec3 uCubeAt; uniform vec4 uRing;
+        #include <fog_pars_fragment>
+        ${SKY_GLSL}
+        void main(){
+          vec3 e = cameraPosition - w; float d = length(e); vec3 v = e / d;
+          vec2 q = vec2(w.x, -w.z); float depth = w.y - texture2D(uGeo, (q - uB.xy) / uB.zw).r;
+          if (depth < -.03) discard;
+          float wd = length(uWind); vec2 dir = uWind * .035 + .012;
+          vec2 a = texture2D(uRip, w.xz * .085 - dir * uT).rg - .5, b = texture2D(uRip, w.zx * vec2(.21, -.21) + dir.yx * uT * 1.7 + .3).rg - .5, c = texture2D(uRip, w.xz * .021 - dir * uT * .2).rg - .5;
+          float amp = (.05 + .022 * min(wd, 6.)) / (1. + d * .008) * (.45 + 1.4 * smoothstep(-.12, .2, c.x));
+          vec2 n2 = (a + b * .8) * amp * 2.4;
+          // Rings spreading from the last splash.
+          float rt = uT - uRing.z, rd = distance(w.xz, uRing.xy), rw = rt * 1.9;
+          float ring = sin((rd - rw) * 7.) * exp(-abs(rd - rw * .7) * .9) * exp(-rt * .75) * step(0., rt) * step(rd, rw + .6) * uRing.w;
+          n2 += (w.xz - uRing.xy) / max(rd, .05) * ring * .45;
+          vec3 n = normalize(vec3(n2.x, 1., n2.y));
+          float fr = .03 + .97 * pow(1. - max(dot(n, v), 0.), 4.5);
+          vec3 r = reflect(-v, n); r.y = abs(r.y) + .01;
+          vec3 sky = skyBase(normalize(r));
+          if (uCubeOn > .5) {
+            // The reflection was pictured from mid-pond, so aim it at a dome of about the treeline's distance.
+            vec3 o = (w - uCubeAt) / 95.; float bq = dot(o, r); vec3 hit = o + r * (-bq + sqrt(max(0., bq * bq - dot(o, o) + 1.)));
+            sky = textureCube(uCube, vec3(-hit.x, hit.y, hit.z)).rgb;
+          }
+          vec3 deep = mix(vec3(.075, .085, .04), vec3(.008, .045, .05), smoothstep(.05, 1.1, depth));
+          vec3 col = mix(deep, sky, clamp(fr * 1.1 + .06, 0., 1.));
+          float sp = pow(max(dot(r, vec3(${[-0.7, 0.5, -0.51].join()}) / 1.0026), 0.), 420.); col += vec3(1., .8, .5) * sp * 5.;
+          // A bright, breathing line where the water meets the bank.
+          float lap = .05 + .035 * sin(uT * 1.1 + a.x * 16.) + a.y * .08; col += vec3(.5, .52, .45) * (1. - smoothstep(0., .05, abs(depth - lap))) * .3;
+          gl_FragColor = vec4(col, smoothstep(-.02, .16, depth) * mix(.72, .97, smoothstep(0., .6, depth)));
+          #include <fog_fragment>
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+    const m = new THREE.Mesh(g, mat); m.position.set(w.x, def.waterLevel, -w.d); m.renderOrder = 1; group.add(m);
+  }
+  return {
+    group, U,
+    /** Photograph the surroundings once from the middle of the pond. */
+    capture(renderer, scene, size, hide) {
+      if (rt) { rt.dispose(); rt = null; }
+      U.uCubeOn.value = 0; if (!size || !def.water.length) return;
+      rt = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+      const c = new THREE.CubeCamera(0.3, 1700, rt), seen = hide.map((h) => h.visible); c.position.copy(U.uCubeAt.value); hide.forEach((h) => (h.visible = false)); group.visible = false;
+      c.update(renderer, scene); hide.forEach((h, i) => (h.visible = seen[i])); group.visible = true;
+      U.uCube.value = rt.texture; U.uCubeOn.value = 1;
+    },
+    splash(x, z, t) { U.uRing.value.set(x, z, t, 1); },
+  };
+}

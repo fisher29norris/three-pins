@@ -1,0 +1,156 @@
+// The mood of the hole in one place: light, air, sky and the shared painted textures.
+// Everything is generated on the phone, so there is nothing extra to download.
+import * as THREE from 'three';
+import { rng } from '../sim/dmath.js';
+
+export const MOOD = {
+  sun: new THREE.Vector3(-0.7, 0.5, -0.51).normalize(), // early morning, low over the left-hand trees
+  sunColor: new THREE.Color(1, 0.83, 0.6), sunPower: 4.5,
+  skyLight: 0xa9cfe6, groundLight: 0x64703a, fill: 1.5,
+  horizon: new THREE.Color(0.8, 0.8, 0.66), glow: new THREE.Color(1.7, 1.08, 0.46), mid: new THREE.Color(0.16, 0.45, 0.78), top: new THREE.Color(0.05, 0.22, 0.52),
+};
+const v3 = (c) => `vec3(${[c.r ?? c.x, c.g ?? c.y, c.b ?? c.z].map((n) => n.toFixed(4)).join()})`;
+
+/** Rewrites three.js's fog and tone curve so every material shares the same air. */
+export function installLook() {
+  const C = THREE.ShaderChunk, M = MOOD;
+  C.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vFogV;\n#endif';
+  C.fog_vertex = '#ifdef USE_FOG\nvFogV = mvPosition.xyz;\n#endif';
+  C.fog_pars_fragment = `#ifdef USE_FOG
+    uniform vec3 fogColor; varying vec3 vFogV; uniform float fogNear; uniform float fogFar;
+    vec3 airColor(float s){ return mix(fogColor, ${v3(M.glow)}, pow(max(s, 0.), 3.) * .7); }
+    #endif`;
+  C.fog_fragment = `#ifdef USE_FOG
+    { float fd = length(vFogV); vec3 sv = (viewMatrix * vec4(${v3(M.sun)}, 0.)).xyz;
+      float hy = cameraPosition.y + dot(vFogV, viewMatrix[1].xyz);
+      float ff = 1. - exp(-max(0., fd - fogNear) * fogFar);
+      // Morning mist lies in the low ground.
+      float mist = (1. - exp(-max(0., fd - 110.) * .003)) * (1. - smoothstep(1.5, 10., hy)) * .5;
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, airColor(dot(vFogV / fd, sv)), clamp(ff + mist * (1. - ff), 0., 1.)); }
+    #endif`;
+  C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `
+    vec3 CustomToneMapping( vec3 color ) {
+      color *= toneMappingExposure;
+      color = mix(vec3(dot(color, vec3(.2126, .7152, .0722))), color, 1.04);
+      color = max(color, 0.);
+      return clamp((color * (2.51 * color + .03)) / (color * (2.43 * color + .59) + .14), 0., 1.);
+    }`);
+}
+
+export const NOISE = `
+  float h2(vec2 p){ p = fract(p * vec2(.1031,.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+  float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+    return mix(mix(h2(i),h2(i+vec2(1,0)),f.x), mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x), f.y); }`;
+
+/** A tiling cloud sheet, drawn once by the graphics chip. */
+function cloudTile(renderer) {
+  const rt = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const mat = new THREE.ShaderMaterial({
+    depthTest: false, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: `varying vec2 u; ${NOISE}
+      float pn(vec2 p, float r){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); vec2 a=mod(i,r), b=mod(i+1.,r);
+        return mix(mix(h2(a+7.),h2(vec2(b.x,a.y)+7.),f.x), mix(h2(vec2(a.x,b.y)+7.),h2(b+7.),f.x), f.y); }
+      float fb(vec2 p){ float s=0., a=.5, r=5.; for(int i=0;i<6;i++){ s+=a*pn(p*r, r); a*=.52; r*=2.; } return s; }
+      void main(){ float d = fb(u + .06 * vec2(fb(u), fb(u.yx))); float l = fb(u + vec2(-.02, .035)); gl_FragColor = vec4(d, clamp(.5 + (d - l) * 3., 0., 1.), 0., 1.); }`,
+  });
+  const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), s = new THREE.Scene(); s.add(q);
+  renderer.setRenderTarget(rt); renderer.render(s, new THREE.Camera()); renderer.setRenderTarget(null);
+  mat.dispose(); q.geometry.dispose();
+  return rt.texture;
+}
+
+export const SKY_GLSL = `
+  vec3 skyBase(vec3 d){ float h = max(d.y, 0.); float s = max(dot(d, ${v3(MOOD.sun)}), 0.);
+    vec3 c = mix(${v3(MOOD.horizon)}, ${v3(MOOD.mid)}, smoothstep(-.02, .15, h)); c = mix(c, ${v3(MOOD.top)}, smoothstep(.2, .95, h));
+    return mix(c, ${v3(MOOD.glow)}, pow(s, 3.) * .85 * (1. - smoothstep(0., .6, h)) ) + vec3(1., .72, .36) * (pow(s, 18.) * .35 + pow(s, 160.) * .8); }`;
+
+export function buildSky(renderer, uniforms) {
+  const tile = cloudTile(renderer);
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 20), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uC: { value: tile }, uT: uniforms.time },
+    vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `varying vec3 v; uniform sampler2D uC; uniform float uT; ${SKY_GLSL}
+      void main(){ vec3 d = normalize(v); vec3 c = skyBase(d); float s = max(dot(d, ${v3(MOOD.sun)}), 0.), h = max(d.y, 0.);
+        // High thin cloud, stretched by the breeze.
+        vec2 p = d.xz / (h + .16); vec4 a = texture2D(uC, p * vec2(.09, .16) + uT * .0006);
+        c = mix(c, mix(vec3(.9, .9, .88), vec3(1.15, .98, .74), s * s), smoothstep(.52, .8, a.r) * .5 * smoothstep(.04, .22, h));
+        // A bank of cumulus sitting on the horizon.
+        float az = atan(d.x, -d.z); vec4 b = texture2D(uC, vec2(az * .42 + uT * .0004, h * 1.5 + .13));
+        float cover = smoothstep(.0, .09, b.r - .43 - h * 1.05) * smoothstep(.0, .05, h);
+        vec3 lit = mix(vec3(.66, .74, .8), vec3(1.16, 1.06, .9), clamp(b.g * 1.15 + h * .7 - .1, 0., 1.)); lit = mix(lit, vec3(1.3, 1.05, .7), pow(s, 4.) * .7);
+        c = mix(c, lit, cover * .8 * (1. - smoothstep(.2, .42, h)));
+        c += vec3(1.3, 1.05, .7) * smoothstep(.9990, .9995, s) * 2.;
+        gl_FragColor = vec4(c, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`,
+  }));
+  m.renderOrder = -1; m.frustumCulled = false;
+  return m;
+}
+
+/* ------------------------------------------------------- painted textures */
+const canvas = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+
+/** Tiling close-up detail: R long grass, G mown turf, B sand, A soft clumping. */
+export function detailTexture() {
+  const N = 512, R = rng(5), layer = (paint) => { const c = canvas(N), x = c.getContext('2d', { willReadFrequently: true }); paint(x); return x.getImageData(0, 0, N, N).data; };
+  const wrap = (x, px, py, r, f) => { for (const ox of [0, N, -N]) for (const oy of [0, N, -N]) if (px + ox > -r && px + ox < N + r && py + oy > -r && py + oy < N + r) f(px + ox, py + oy); };
+  const blades = (n, len, wid, base) => layer((x) => {
+    x.fillStyle = `rgb(${base},${base},${base})`; x.fillRect(0, 0, N, N); x.lineCap = 'round';
+    for (let i = 0; i < n; i++) {
+      const px = R() * N, py = R() * N, a = -Math.PI / 2 + (R() - 0.5) * 1.9, l = len * (0.5 + R()), v = Math.round(70 + (i / n) * 90 + R() * 85);
+      x.strokeStyle = `rgb(${v},${v},${v})`; x.lineWidth = wid * (0.6 + R() * 0.8);
+      wrap(x, px, py, l, (qx, qy) => { x.beginPath(); x.moveTo(qx, qy); x.quadraticCurveTo(qx + Math.cos(a) * l * 0.5, qy + Math.sin(a) * l * 0.6, qx + Math.cos(a + 0.18) * l, qy + Math.sin(a) * l); x.stroke(); });
+    }
+  });
+  const long = blades(5200, 34, 2.6, 80), short = blades(15000, 9, 1.3, 105);
+  const out = new Uint8Array(N * N * 4), low = new Float32Array(32 * 32).map(() => R());
+  const at = (i, j) => low[(j & 31) * 32 + (i & 31)], sm = (t) => t * t * (3 - 2 * t);
+  for (let y = 0, k = 0; y < N; y++) for (let x = 0; x < N; x++, k += 4) {
+    const u = x / 16, v = y / 16, i = u | 0, j = v | 0, f = sm(u - i), g = sm(v - j);
+    const n = (at(i, j) * (1 - f) + at(i + 1, j) * f) * (1 - g) + (at(i, j + 1) * (1 - f) + at(i + 1, j + 1) * f) * g;
+    out[k] = long[k]; out[k + 1] = short[k]; out[k + 2] = 128 + (R() - 0.5) * 120 + (n - 0.5) * 50 - (R() < 0.012 ? 80 : 0); out[k + 3] = n * 255;
+  }
+  const t = new THREE.DataTexture(out, N, N, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  return t;
+}
+
+/** Foliage sheet. Cells: broad leaves, pine bough, meadow plants, reeds. */
+export function foliageTexture() {
+  const N = 1024, H = N / 2, c = canvas(N), x = c.getContext('2d'), R = rng(12);
+  const grey = (v, a = 1) => `rgba(${v},${v},${v},${a})`;
+  // Broad leaves: clustered sprays, dark underneath and bright on top.
+  for (let i = 0; i < 330; i++) {
+    const q = i / 330, a = R() * 6.283, r = Math.sqrt(R()) * 205 * (1 - 0.12 * Math.sin(a * 5 + 1)), px = 256 + Math.cos(a) * r, py = 256 + Math.sin(a) * r * 0.94, l = 25 + R() * 20, t = R() * 6.283;
+    x.save(); x.translate(px, py); x.rotate(t); const v = Math.round(92 + q * 105 + R() * 50);
+    x.fillStyle = grey(v); x.beginPath(); x.moveTo(-l, 0); x.quadraticCurveTo(-l * 0.1, -l * 0.62, l, 0); x.quadraticCurveTo(-l * 0.1, l * 0.62, -l, 0); x.fill();
+    x.strokeStyle = grey(Math.max(40, v - 45), 0.6); x.lineWidth = 2; x.beginPath(); x.moveTo(-l * 0.8, 0); x.lineTo(l * 0.8, 0); x.stroke(); x.restore();
+  }
+  // Pine bough: grows from the left edge outwards, drooping sprays of needles.
+  const spray = (x0, y0, a, len, w, depth) => {
+    const x1 = x0 + Math.cos(a) * len, y1 = y0 + Math.sin(a) * len;
+    x.strokeStyle = grey(70); x.lineWidth = w; x.beginPath(); x.moveTo(x0, y0); x.lineTo(x1, y1); x.stroke();
+    const n = Math.round(len / 5);
+    for (let i = 0; i < n; i++) for (const s of [-1, 1]) {
+      const t = (i + R()) / n, bx = x0 + (x1 - x0) * t, by = y0 + (y1 - y0) * t, b = a + s * (0.55 + R() * 0.5), l = (30 - depth * 5) * (1 - t * 0.45) * (0.75 + R() * 0.5);
+      x.strokeStyle = grey(Math.round(95 + R() * 130)); x.lineWidth = 4; x.beginPath(); x.moveTo(bx, by); x.lineTo(bx + Math.cos(b) * l, by + Math.sin(b) * l); x.stroke();
+    }
+    if (depth < 1) for (let i = 1; i < 8; i++) for (const s of [-1, 1]) spray(x0 + (x1 - x0) * i / 8.5, y0 + (y1 - y0) * i / 8.5, a + s * 0.72, len * 0.42 * (1 - i / 11), w * 0.5, depth + 1);
+  };
+  x.lineCap = 'round'; x.save(); x.beginPath(); x.rect(H + 4, 4, H - 8, H - 8); x.clip(); spray(H + 8, 256, 0, 450, 9, 0); x.restore();
+  // Meadow plants: arching blades with seed heads, roots at the bottom of the cell.
+  const tuft = (ox, oy, n, hgt, lean, wid, head) => { for (let i = 0; i < n; i++) {
+    const px = ox + 256 + (R() - 0.5) * 230, h = hgt * (0.55 + R() * 0.45), b = (R() - 0.5) * lean + (px - ox - 256) * 0.5, v = Math.round(105 + R() * 125), ty = oy + 506 - h, tx = px + b;
+    const g = x.createLinearGradient(0, oy + 508, 0, ty); g.addColorStop(0, grey(Math.round(v * 0.45))); g.addColorStop(1, grey(v)); x.fillStyle = g;
+    x.beginPath(); x.moveTo(px - wid, oy + 508); x.quadraticCurveTo(px - wid * 0.4 + b * 0.15, oy + 506 - h * 0.6, tx, ty); x.quadraticCurveTo(px + wid * 1.2 + b * 0.2, oy + 506 - h * 0.6, px + wid, oy + 508); x.fill();
+    if (head && i % 5 === 0) { x.save(); x.translate(tx, ty + 14); x.rotate(b * 0.003); x.fillStyle = grey(i % 2 ? 62 : 74); x.beginPath(); x.ellipse(0, 0, 9, 36, 0, 0, 7); x.fill(); x.restore(); }
+  } };
+  tuft(0, H, 70, 430, 190, 8, false); tuft(H, H, 40, 490, 90, 9, true);
+  const im = x.getImageData(0, 0, N, N), d = im.data;
+  // Bleed colour outwards so smaller mip levels don't pick up dark fringes.
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 8) d[i] = d[i + 1] = d[i + 2] = 120;
+  const t = new THREE.DataTexture(new Uint8Array(d.buffer), N, N, THREE.RGBAFormat); t.flipY = false;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 2; t.needsUpdate = true;
+  return t;
+}
+/** Cell corners in the foliage sheet: [u0, vTop, u1, vBottom]. Row 0 of the picture is v = 0. */
+export const CELL = { leaf: [0, 0, 0.5, 0.5], pine: [0.5, 0, 1, 0.5], meadow: [0, 0.5, 0.5, 1], reed: [0.5, 0.5, 1, 1] };

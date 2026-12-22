@@ -51,6 +51,10 @@ export function lieEffect(surface, club, plugged) {
  *   p power in thousandths (putter: intended roll in centimetres), k timing -1000..1000
  */
 export function simulate(course, from, shot, env, opts) {
+  const it = simulateSteps(course, from, shot, env, opts); let r; do r = it.next(); while (!r.done); return r.value;
+}
+/** The same shot, worked out in small slices so a slow phone never freezes at the tap. */
+export function* simulateSteps(course, from, shot, env, opts) {
   const { height, slope, surface, trees } = course;
   const club = CLUBS[shot.c];
   const putt = shot.c === PUTTER;
@@ -117,6 +121,7 @@ export function simulate(course, from, shot, env, opts) {
   path.push(x, y, z);
 
   for (step = 1; step < MAX_STEPS; step++) {
+    if ((step & 127) === 0) yield;
     const ox = x, oy = y, oz = z;
     if (mode === 0) {
       // High up, the ground only needs a glance every few steps.

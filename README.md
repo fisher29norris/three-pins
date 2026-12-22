@@ -10,3 +10,4 @@ Play it: https://fisher29norris.github.io/three-pins/
 - `node tools/bots.mjs` plays the hole with imaginary golfers and checks the camera. `node tools/engine-check.mjs` compares the physics in a second JavaScript engine.
 
 See [SOURCES.md](SOURCES.md) for licences.
+- `node tools/tour.mjs <menus|drive|sand|wet|putt|approach> [WxH]`, `levels.mjs <low|medium|high>` and `finish.mjs` save pictures of each kind of moment. `sounds.mjs` checks the crowd sounds render. `update.mjs` checks that old pages replace themselves.

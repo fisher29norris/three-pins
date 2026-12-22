@@ -15,5 +15,6 @@ const cost = await page.evaluate(() => { document.getElementById('bPlay').click(
   timeit('aim frame', 80, () => __tp.step(1 / 60, false)); timeit('aim + draw calls', 30, () => __tp.step(1 / 60, true));
   const t = performance.now(); __tp.shoot({ c: 0, a: 0, p: 950, k: 90 }); T.shotPlanning = +(performance.now() - t).toFixed(1);
   timeit('flight frame', 200, () => __tp.step(1 / 60, false)); T.info = { ...__tp.renderer.info.render }; return T; });
+console.log(JSON.stringify(await page.evaluate(() => window.__boot)));
 console.log('cpu x' + rate, size.join('x'), 'load ms', load, 'KB', (bytes / 1024).toFixed(0), JSON.stringify(cost));
 await b.close(); if (srv) await srv.close();
