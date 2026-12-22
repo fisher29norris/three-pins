@@ -8,10 +8,10 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 /** Collects solid pieces and leaf cards into one geometry. aL: 0 bark, 1 solid core, 2 leaf card. */
 function builder() {
-  const solids = [], P = [], N = [], C = [], U = [], L = [];
+  const solids = [], P = [], N = [], C = [], U = [], L = [], M = [];
   const lo = new THREE.Color(), hi = new THREE.Color(), t = new THREE.Color();
   /** Shuffle whole cards, so drawing only the first part of them thins a tree evenly. */
-  const shuffle = () => { const R = rng(99), n = P.length / 18; for (let i = n - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); for (const [A, k] of [[P, 18], [N, 18], [C, 18], [U, 12], [L, 6]]) for (let q = 0; q < k; q++) { const v = A[i * k + q]; A[i * k + q] = A[j * k + q]; A[j * k + q] = v; } } };
+  const shuffle = () => { const R = rng(99), n = P.length / 18; for (let i = n - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); for (const [A, k] of [[P, 18], [N, 18], [C, 18], [U, 12], [L, 6], [M, 24]]) for (let q = 0; q < k; q++) { const v = A[i * k + q]; A[i * k + q] = A[j * k + q]; A[j * k + q] = v; } } };
   return {
     solid(geo, a, b, y0, y1, kind, centre) {
       const g = geo.index ? geo.toNonIndexed() : geo; g.computeVertexNormals();
@@ -22,22 +22,22 @@ function builder() {
         if (centre) { v.set(p.getX(i), p.getY(i), p.getZ(i)).sub(centre).normalize(); m.set(n.getX(i), n.getY(i), n.getZ(i)).lerp(v, 0.8).normalize(); n.setXYZ(i, m.x, m.y, m.z); }
       }
       g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(p.count * 2), 2));
-      g.setAttribute('aL', new THREE.BufferAttribute(new Float32Array(p.count).fill(kind), 1)); solids.push(g);
+      g.setAttribute('aL', new THREE.BufferAttribute(new Float32Array(p.count).fill(kind), 1)); g.setAttribute('aMid', new THREE.BufferAttribute(new Float32Array(p.count * 4), 4)); solids.push(g);
     },
     /** A flat card: centre c, half-axes u and w, shaded as if part of a ball around `mid`. */
     card(c, u, w, cell, mid, col, dark = 0.72) {
       const q = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]], p = V(), n = V();
       for (const [a, b] of q) {
         p.copy(c).addScaledVector(u, a).addScaledVector(w, b); n.copy(p).sub(mid).normalize();
-        P.push(p.x, p.y, p.z); N.push(n.x, n.y, n.z); L.push(2);
+        P.push(p.x, p.y, p.z); N.push(n.x, n.y, n.z); L.push(2); M.push(c.x, c.y, c.z, 0);
         U.push(a < 0 ? cell[0] + 0.004 : cell[2] - 0.004, b < 0 ? cell[3] - 0.004 : cell[1] + 0.004);
         const k = b < 0 ? dark : 1; C.push(col.r * k, col.g * k, col.b * k);
       }
     },
     done() {
       const g = new THREE.BufferGeometry(); const f = (a, n) => new THREE.Float32BufferAttribute(a, n);
-      shuffle(); const cards = P.length / 3;
-      if (P.length) { g.setAttribute('position', f(P, 3)); g.setAttribute('normal', f(N, 3)); g.setAttribute('color', f(C, 3)); g.setAttribute('uv', f(U, 2)); g.setAttribute('aL', f(L, 1)); solids.push(g); }
+      shuffle(); const cards = P.length / 3; for (let i = 0; i < cards; i++) M[i * 4 + 3] = Math.floor(i / 6) / (cards / 6);
+      if (P.length) { g.setAttribute('position', f(P, 3)); g.setAttribute('normal', f(N, 3)); g.setAttribute('color', f(C, 3)); g.setAttribute('uv', f(U, 2)); g.setAttribute('aL', f(L, 1)); g.setAttribute('aMid', f(M, 4)); solids.push(g); }
       const out = mergeGeometries(solids); out.userData.solid = out.attributes.position.count - cards; return out;
     },
   };
@@ -101,16 +101,22 @@ function treeGeo(kind, k, rich) {
 
 /** Shared leafy material: soft wrapped light, sun through leaves, wind, and a dissolve near the lens. */
 function leafy(atlas, uniforms, { stiff = 1, plant = false } = {}) {
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: atlas, side: THREE.DoubleSide, alphaTest: 0.42 });
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: atlas, side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true });
   mat.onBeforeCompile = (s) => {
     s.uniforms.uT = uniforms.time; s.uniforms.uWind = uniforms.wind;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; uniform vec2 uWind; attribute float aL; varying float vL; varying float vNear;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; uniform vec2 uWind; attribute float aL; attribute vec4 aMid; varying float vL; varying float vNear;')
       .replace('#include <project_vertex>', `
+        // Far away, fewer and larger sprays: each one shrinks to nothing on its own, so trees never pop,
+        // and leaves smaller than a pixel don't sparkle.
+        float far = distance((instanceMatrix * vec4(0., 0., 0., 1.)).xyz, cameraPosition) * 2.1445 / projectionMatrix[1][1];
+        float keep = mix(1., ${plant ? '.6' : '.42'}, smoothstep(45., 190., far));
+        transformed = mix(transformed, aMid.xyz + (transformed - aMid.xyz) * (1. - smoothstep(keep - .1, keep, aMid.w) * step(keep, .999)) * mix(1., 1.38, (1. - keep) / .58), step(1.5, aL));
+        float calm = 1. - smoothstep(35., 120., far);
         vec4 wp = modelMatrix * instanceMatrix * vec4(transformed, 1.); vL = aL;
         float w = length(uWind), gust = .5 + .5 * sin(uT * 1.7 + dot(vec2(wp.x, -wp.z), normalize(uWind + .001)) * -.12);
         float bend = ${plant ? 'transformed.y * .05' : 'max(0., transformed.y - 2.) * .0055'} * ${stiff.toFixed(2)};
         wp.xz += uWind * bend * (.4 + .7 * gust + .25 * sin(uT * (1.3 + w * .1) + wp.x * .3 + wp.z * .27));
-        wp.xyz += vec3(sin(uT * 3.3 + wp.x * 2.1 + wp.y), cos(uT * 2.7 + wp.z * 1.9 + wp.y), sin(uT * 3.7 + wp.z * 2.3)) * (.012 + .011 * w * (.4 + gust)) * step(1.5, aL) * ${plant ? '.3' : '1.'};
+        wp.xyz += vec3(sin(uT * 3.3 + wp.x * 2.1 + wp.y), cos(uT * 2.7 + wp.z * 1.9 + wp.y), sin(uT * 3.7 + wp.z * 2.3)) * (.012 + .011 * w * (.4 + gust)) * step(1.5, aL) * calm * ${plant ? '.3' : '1.'};
         vec4 mvPosition = viewMatrix * wp; vNear = -mvPosition.z;
         gl_Position = projectionMatrix * mvPosition;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vL; varying float vNear;')

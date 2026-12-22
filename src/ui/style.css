@@ -107,3 +107,8 @@ button { touch-action: manipulation; cursor: pointer; }
 #app[data-state=load] #load { display: block; } #app[data-state=load] #title { opacity: 1; visibility: visible; } #app[data-state=load] :is(#bPlay, #ver) { visibility: hidden; }
 
 #app[data-state=title] :is(#bSpin, #bLook), #app:not([data-state=title]) #bMute { display: none; }
+
+/* Club bar with a close-up */
+#club { max-width: 262px; padding: 0 10px 0 0; height: 66px; display: flex; align-items: center; text-align: left; overflow: hidden; } #club .ct { min-width: 0; flex: 1; } #club small { display: block; } #club.two small { white-space: normal; line-height: 1.12; margin-top: 1px; font-size: 12.5px; } #club.two #cPic { width: 72px; } #club.long b { font-size: 16px; }
+#cPic { width: 88px; height: 62px; flex: none; margin-right: 6px; } #cPic canvas { position: static; opacity: 1; width: 93px; height: 62px; margin-left: -4px; animation: picIn .22s cubic-bezier(.3,1.4,.5,1); } @keyframes picIn { from { transform: translateX(-14px) scale(.8); opacity: 0; } }
+@media (max-width: 350px) { #cPic { width: 50px; margin-right: 4px; } #cPic canvas { width: 60px; height: 40px; margin: 11px 0 0 -6px; } #club { padding-right: 6px; } #club.two #cPic { width: 50px; } #club b { font-size: 14.5px; } #club.long b { font-size: 12.5px; } #club small { font-size: 12px; } #bar { gap: 7px; } }

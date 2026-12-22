@@ -8,7 +8,8 @@ import { buildTerrain, buildGrass } from './view/terrain.js';
 import { MOOD, installLook, buildSky, detailTexture, foliageTexture } from './view/look.js';
 import { buildTrees, buildPlants } from './view/foliage.js';
 import { buildWater } from './view/water.js';
-import { buildPin, buildClub } from './view/props.js';
+import { buildPin } from './view/props.js';
+import { buildClubs } from './view/clubs.js';
 import { buildDressing, buildMarks, buildConfetti } from './view/dressing.js';
 import { buildAim, buildSlope, buildTrail, buildParticles } from './view/overlay.js';
 import { setupPose, overviewPose, planSteps } from './view/camera.js';
@@ -71,7 +72,7 @@ const sky = buildSky(renderer, uniforms); scene.add(sky);
 const water = buildWater(course, terrain, uniforms); scene.add(water.group); mark('sky water');
 
 const pinObj = buildPin(uniforms); scene.add(pinObj.group);
-const club = buildClub(); scene.add(club.root);
+const club = buildClubs(renderer); sun.layers.enable(1); sky.layers.disable(1);
 const aimView = buildAim(terrain); scene.add(aimView.group);
 const slopeView = buildSlope(course, terrain, uniforms); scene.add(slopeView.mesh);
 const trail = buildTrail(); scene.add(trail.mesh);
@@ -95,7 +96,7 @@ ballShadow.renderOrder = 3; scene.add(ballShadow);
 
 /* ------------------------------------------------------------------ sizing */
 let W = 1, H = 1, scale = 1, level = '';
-const backdropOnly = [grass.group, pinObj.group, club.root, aimView.group, slopeView.mesh, trail.mesh, fx.mesh, ballMesh, rim, ballShadow, marks.mesh];
+const backdropOnly = [grass.group, pinObj.group, club.root, club.shade, aimView.group, slopeView.mesh, trail.mesh, fx.mesh, ballMesh, rim, ballShadow, marks.mesh];
 /** Graphics level: scenery, shadows and sharpness only. Nothing the player needs to see or feel. */
 function applyLevel(name, soft = 1) {
   const L = LEVELS[name]; scale = Math.max(0.8, Math.min(devicePixelRatio || 1, L.scale) * soft);
@@ -117,6 +118,7 @@ function resize() {
 
 /* ------------------------------------------------------------------- state */
 const meter = createMeter($('swing'), PERFECT / 1000, GOOD / 1000);
+let warm = 0, warmTick = 0;
 let state = 'load', stateT = 0, now = 0, dirty = true;
 let ball, pin, env, strokes, log, aim, clubI, dist, putt, dir = { x: 0, z: -1 }, putMax;
 let shot = null, plan = null, playT = 0, evI = 0, rate = 1, held = false;
@@ -124,9 +126,10 @@ let power = 0, timing = null, pendingShot = null, look = false, seenHints = 0, s
 try { seenHints = +localStorage.getItem('tp.taught') || 0; } catch {}
 const cur = { pos: new THREE.Vector3(0, 12, 10), look: new THREE.Vector3(0, 0, -100), fov: 50 };
 let tween = null, clubAng = 0, clubShow = 0, slopeShow = 0, pinShow = 1, shake = 0, aimYaw = 0;
-const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3();
+const grad = [0, 0], tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3();
 
-function setState(s) { state = s; stateT = 0; app.dataset.state = s; dirty = true; }
+let touchedAt = 0;
+function setState(s) { if (s === 'aim') touchedAt = now; state = s; stateT = 0; app.dataset.state = s; dirty = true; }
 
 function newHole() {
   drama = null; cheerWant = 0; job = null; fly = null; confetti.mesh.visible = false;
@@ -203,10 +206,19 @@ function clubHud() {
     const part = tgt < full * 0.995;
     info.innerHTML = `${part ? yards(tgt) + ' of ' : ''}${yards(full)} yd · <span class="${pc < 100 ? 'bad' : ''}">${part && pc === 100 ? Math.round(tgt / full * 100) + '%' : lie}${pc < 100 ? ' ' + pc + '%' : ''}</span>`;
   }
+  fitCard();
   $('cPrev').disabled = putt || clubI === 0; $('cNext').disabled = putt || clubI === PUTTER - 1;
   const id = CLUBS[clubI].id;
-  if (club.root.visible && club.id !== id) swapTo = id; else { club.set(id, CLUBS[clubI].short); swapTo = null; }
+  if (club.root.visible && club.id !== id) swapTo = id; else { club.set(id); swapTo = null; }
+  showPic();
 }
+/** Long lines ("Deep rough 62%", small phones) go on two lines, and long names shrink, instead of being cut off. */
+function fitCard() {
+  const card = $('club').classList, over = (id) => $(id).scrollWidth > $(id).parentNode.clientWidth; card.remove('two', 'long');
+  if (over('cInfo')) card.add('two'); if (over('cName')) card.add('long');
+}
+/** A close-up of the chosen club in the bar. Drawn once per club, then kept. */
+function showPic() { if (state === 'load') return; const id = CLUBS[clubI].id, box = $('cPic'); if (box.dataset.id === id) return; const p = club.picture(id, scene); box.dataset.id = id; box.replaceChildren(p); }
 function pose() { dir.x = Math.sin(aim); dir.z = -Math.cos(aim); $('windArr').style.transform = `rotate(${(((env.ang - aimYaw) * 180) / Math.PI).toFixed(1)}deg)`; }
 
 /* ------------------------------------------------------------------- hints */
@@ -231,7 +243,7 @@ let ptr = null;
 const evTime = (e) => (manual ? now : Math.abs(e.timeStamp - performance.now()) < 1000 ? e.timeStamp / 1000 : performance.now() / 1000);
 const canvas = $('gl');
 canvas.addEventListener('pointerdown', (e) => {
-  unlock(); held = true;
+  unlock(); held = true; touchedAt = now;
   if (ptr) return;
   if (state === 'timing') return strike(evTime(e));
   if (state === 'fly') return skipFly();
@@ -563,17 +575,18 @@ function step(dt) {
   else if (state === 'play') clubAng = lerp(clubAng, putt ? 0.5 : 2.3, Math.min(1, dt * 11));
   const wantClub = (state === 'aim' && !look && !swapTo) || state === 'timing' || state === 'swing' || (state === 'play' && stateT < 0.22);
   clubShow = clamp(clubShow + (wantClub ? 1 : -1) * dt * (swapTo ? 11 : 7), 0, 1);
-  if (swapTo && clubShow === 0) { club.set(swapTo, CLUBS[clubI].short); swapTo = null; }
+  if (swapTo && clubShow === 0) { club.set(swapTo); swapTo = null; }
   club.root.visible = clubShow > 0.02;
   const showK = clubShow * clubShow * (3 - 2 * clubShow);
   if (club.root.visible) {
-    const src = state === 'play' ? shot.from : ball, tilt = putt ? 0.3 : 0.46, a = aim, y = ground(src.x, src.z) + (surf() === S.TEE && clubI < 3 ? 0.035 : 0.012);
-    const { bx, back, L } = club.fit;
+    const src = state === 'play' ? shot.from : ball, a = aim, y = ground(src.x, src.z) + (surf() === S.TEE && clubI < 3 ? 0.022 : 0.004);
+    const { bx, back, L, lift, lie: tilt } = club.fit;
     club.root.rotation.set(0, -a, tilt, 'YXZ'); club.swing.rotation.x = clubAng;
-    const ox = -Math.sin(tilt) * L - bx * Math.cos(tilt), oy = Math.cos(tilt) * L - bx * Math.sin(tilt) + 0.03;
+    const ox = -Math.sin(tilt) * L - bx, oy = Math.cos(tilt) * L + lift;
     club.root.position.set(src.x + Math.cos(a) * ox - Math.sin(a) * back, y + oy + (1 - showK) * 0.35, src.z + Math.sin(a) * ox + Math.cos(a) * back);
     club.root.scale.setScalar(Math.max(0.001, 0.55 + 0.45 * showK));
-  }
+    course.slope(src.x, src.z, grad); club.cast(showK > 0.5, SUN, src.x, ground(src.x, src.z) + 0.012, src.z, grad[0], grad[1]);
+  } else club.shade.visible = false;
 
   // Aim marks
   const showAim = state === 'aim' || state === 'timing';
@@ -586,7 +599,10 @@ function step(dt) {
 
   camera.position.copy(cur.pos);
   if (shake > 0.01) camera.position.y += Math.sin(now * 90) * 0.018 * shake;
-  camera.lookAt(cur.look); if (Math.abs(camera.fov - cur.fov) > 0.01) { camera.fov = cur.fov; camera.updateProjectionMatrix(); }
+  camera.lookAt(cur.look);
+  // Start the depth range as far out as the closest thing allows: it keeps distant leaves from fighting over which is in front.
+  const nearest = nearFor(Math.min(camera.position.distanceTo(ballPos), camera.position.y - ground(camera.position.x, camera.position.z)));
+  if (Math.abs(camera.fov - cur.fov) > 0.01 || Math.abs(camera.near / nearest - 1) > 0.05) { camera.near = nearest; camera.fov = cur.fov; camera.updateProjectionMatrix(); }
   grass.update(cur.pos, cur.look); dressing.update(uniforms.time.value); { const c = dressing.cheer; c.value += (cheerWant - c.value) * Math.min(1, dt * (cheerWant > c.value ? 6 : 1.1)); if (c.value > cheerWant * 0.93) cheerWant *= Math.exp(-dt * 0.55); } confetti.update(dt); uniforms.ball.value.set(ballPos.x, ballPos.y, ballPos.z, 0.38);
   camera.updateMatrixWorld(); sky.position.copy(camera.position);
   if (showAim) {
@@ -612,6 +628,7 @@ function step(dt) {
   labels(showAim);
 }
 let dialX = 0, dialY = 0, wish = 0, tgt = 0, full = 1, spin = 0, zone = 1, locked = false, swapTo = null, meterLeft = 0, landLen = 0, lookOut = 0;
+const nearFor = (d) => clamp(d * 0.4, 0.08, 2);
 const reach = () => (putt ? dist : tgt);
 function toggleLook() { look = !look; lookOut = 0.8; $('bLook').classList.toggle('sel', look); $('bLook').lastElementChild.textContent = look ? 'Done' : putt ? 'Hole' : 'Landing'; if (look) seenLook = true; else if (seenLook && !putt) taught(4); hints(); }
 
@@ -648,16 +665,19 @@ let manual = query.has('manual'), last = 0, slow = 0, count = 0, skip = false;
 function loop(t) {
   requestAnimationFrame(loop);
   if (document.hidden || state === 'sorry') { last = t; return; }
-  // Nothing much is moving while you line up, so half the frames will do.
-  const idle = menuOpen || (state === 'aim' && !ptr && !tween && !dirty && !look && stateT > 0.6) || state === 'done' || state === 'title';
+  // Nothing much moves if you put the phone down for a while, so half the frames will do.
+  const idle = menuOpen || (state === 'aim' && !ptr && !tween && !dirty && !look && stateT > 0.6 && now - touchedAt > 8) || state === 'done' || state === 'title';
   if (idle && (skip = !skip) && t - last < 24) return;
   const raw = (t - last) / 1000; last = t; dirty = false;
-  step(menuOpen ? 0 : Math.min(raw, 0.1)); renderer.render(scene, camera);
+  step(menuOpen ? 0 : Math.min(raw, 0.1));
+  // Build one club and its picture at a time behind the title, so picking a club later never stalls.
+  if (state === 'title' && stateT > 0.6 && warm < club.ids.length && ++warmTick % 12 === 0) club.picture(club.ids[warm++], scene);
+  renderer.render(scene, camera);
   if (!idle) quality.frame(raw, state !== 'play' && state !== 'timing' && state !== 'swing' && !ptr);
 }
 
 /* ----------------------------------------------------------------- buttons */
-$('bPlay').onclick = () => { unlock(); ambience(env.mph, hole.water.length > 0); sfx.tap(); newHole(); query.has('at') ? setupShot(true) : startFly(); };
+$('bPlay').onclick = () => { club.ready(scene); unlock(); ambience(env.mph, hole.water.length > 0); sfx.tap(); newHole(); query.has('at') ? setupShot(true) : startFly(); };
 $('bAgain').onclick = () => { sfx.tap(); if (window.__newer) return location.replace(window.__newer); newHole(); setupShot(true); };
 $('cPrev').onclick = () => { if (clubI > 0) { clubI--; sfx.tap(); clubHud(); hints(); dirty = true; } };
 $('cNext').onclick = () => { if (clubI < PUTTER - 1) { clubI++; sfx.tap(); clubHud(); hints(); dirty = true; } };
@@ -688,7 +708,7 @@ const quality = createQuality({ renderer, bootMs: performance.now() - T0, apply:
 mark('capture'); newHole(); resize(); setState('title'); step(0.001); mark('ready');
 if (!manual) { renderer.compile(scene, camera); requestAnimationFrame((t) => { last = t; loop(t); }); }
 window.__tp = {
-  quality, bank: __bank, applyLevel,
+  quality, uniforms, club, fitCard, hideBall() { ballMesh.visible = ballShadow.visible = false; }, near: nearFor, bank: __bank, applyLevel,
   step(dt, draw) { step(dt); if (draw) renderer.render(scene, camera); }, THREE, renderer, course,
   scene, get s() { return { state, clubShow, drawn: club.id, tgt, full, spin, zone, locked, look, v: timing && timing.v, clubY: club.root.position.y, ballY: ballMesh.position.y, ballR: BALL_R * ballMesh.scale.x, gy: ground(ballPos.x, ballPos.z), ball, pin, strokes, aim, clubI, putt, dist, power, shot, putMax, playT, T: plan && plan.T, scale, cam: cur.pos.toArray(), look: cur.look.toArray(), info: renderer.info.render }; },
   needle: () => (timing ? needleAt(now) : null),
