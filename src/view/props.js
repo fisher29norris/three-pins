@@ -7,7 +7,7 @@ export function buildPin(uniforms) {
   pole.position.y = PIN_H / 2;
   const fg = new THREE.PlaneGeometry(0.72, 0.46, 12, 5);
   fg.translate(0.36, 0, 0);
-  const fm = new THREE.MeshLambertMaterial({ color: 0xf0482c, side: THREE.DoubleSide, emissive: 0x7a1c0c });
+  const fm = new THREE.MeshLambertMaterial({ color: 0xf0482c, side: THREE.DoubleSide, emissive: 0xb53a20 });
   fm.onBeforeCompile = (s) => {
     s.uniforms.uT = uniforms.time; s.uniforms.uWind = uniforms.wind;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; uniform vec2 uWind;')

@@ -725,7 +725,7 @@ const flow = createFlow({
   /** A clean picture of the green for the results card. */
   photo() {
     const p = pinObj.group.position, was = [camera.position.clone(), camera.quaternion.clone(), camera.fov, confetti.mesh.visible], c = document.createElement('canvas');
-    camera.position.set(p.x - 9, p.y + 3.4, p.z + 13); camera.position.y = Math.max(camera.position.y, ground(camera.position.x, camera.position.z) + 1.6); camera.lookAt(p.x, p.y + 0.2, p.z); camera.fov = 46; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); sky.position.copy(camera.position);
+    camera.position.set(p.x + 1, p.y + 2.9, p.z + 15); camera.position.y = Math.max(camera.position.y, ground(camera.position.x, camera.position.z) + 1.6); camera.lookAt(p.x, p.y + 0.2, p.z); camera.fov = 46; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); sky.position.copy(camera.position);
     const hid = [ballMesh, ballShadow, club.root, club.shade, ghosts.group].map((m) => [m, m.visible]); hid.forEach(([m]) => (m.visible = false)); pinObj.top.visible = true; pinObj.top.scale.setScalar(1.25); pinObj.top.position.y = 0;
     grass.update(camera.position, p); renderer.render(scene, camera); c.width = renderer.domElement.width; c.height = renderer.domElement.height; c.getContext('2d').drawImage(renderer.domElement, 0, 0);
     hid.forEach(([m, v]) => (m.visible = v)); camera.position.copy(was[0]); camera.quaternion.copy(was[1]); camera.fov = was[2]; camera.updateProjectionMatrix(); return c;

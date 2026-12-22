@@ -14,7 +14,7 @@ export function table(box, results, round, { mine = [], fresh = [], upTo = 3, li
   const head = el('div', 'tr th'); head.append(el('span', 'nm', 'Hole')); for (let i = 0; i < upTo; i++) head.append(el('span', 'sc', String(i + 1))); head.append(el('span', 'tot', 'Total')); box.append(head);
   let shown = rows.slice(0, limit); const me = rows.find((q) => mine.includes(q.id)); if (me && !shown.includes(me)) shown = [...shown.slice(0, limit - 1), me];
   for (const q of shown) {
-    const r = el('div', 'tr' + (mine.length === 1 && mine[0] === q.id ? ' me' : '')), n = el('span', 'nm'); if (places && q.place) n.append(el('em', '', String(q.place))); n.append(dot(q.color), el('b', '', q.name || 'You')); if (fresh.includes(q.id)) r.classList.add('fresh'); r.append(n);
+    const r = el('div', 'tr' + (mine.length === 1 && mine[0] === q.id ? ' me' : '')), n = el('span', 'nm'); if (places && q.place) n.append(el('em', '', String(q.place))); n.append(dot(q.color), el('b', q.name.length > 8 ? 'long' : '', q.name || 'You')); if (fresh.includes(q.id)) r.classList.add('fresh'); r.append(n);
     for (let i = 0; i < upTo; i++) { const d = q.scores[i] - pars[i], s = el('span', 'sc', String(q.scores[i])); if (d < 0) s.classList.add('under'); r.append(s); }
     const t = el('span', 'tot'), sum = q.scores.slice(0, upTo).reduce((a, b) => a + b, 0); t.append(el('b', '', String(sum)), el('small', '', vsPar(sum - parOf(round, upTo)))); r.append(t); box.append(r);
   }
