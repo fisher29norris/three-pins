@@ -73,6 +73,7 @@ export const sfx = {
   cup(v) { tone(340, 0.5, 0.07, { type: 'triangle', to: 230 }); [0.07, 0.14, 0.19].forEach((d, i) => { tone(560 - i * 40, 0.28 / (i + 1), 0.06, { type: 'triangle', delay: d }); hiss(1500, 2, 0.16 / (i + 1), 0.025, { delay: d }); }); },
   lip() { hiss(1700, 2, 0.16, 0.12, { to: 900 }); tone(500, 0.14, 0.05); },
   tick() { tone(900, 0.045, 0.02, { type: 'triangle' }); },
+  mark() { tone(1180, 0.12, 0.09, { type: 'triangle' }); tone(1770, 0.05, 0.12); },
   lock() { tone(520, 0.1, 0.05, { type: 'triangle', to: 700 }); },
   tap() { tone(620, 0.09, 0.05, { type: 'triangle' }); },
   good() { [523, 659, 784].forEach((f, i) => tone(f, 0.13, 0.35, { type: 'triangle', delay: i * 0.09 })); },

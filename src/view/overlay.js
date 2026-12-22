@@ -15,23 +15,28 @@ export function buildAim(terrain) {
   rg.setAttribute('position', new THREE.BufferAttribute(ringPos, 3)); rg.setIndex(idx);
   const ring = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: COL.coral, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthTest: false, fog: false }));
   ring.frustumCulled = false; ring.renderOrder = 6;
-  g.add(dots, ring);
+  // Marks where the current pull would land, separate from the target ring.
+  const spot = new THREE.Mesh(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: COL.cream, transparent: true, opacity: 0.95, depthTest: false, fog: false }));
+  spot.renderOrder = 7; g.add(dots, ring, spot);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3();
   return {
     group: g,
-    update(x, z, dirx, dirz, len, cam, putt, r, hAt) {
+    update(x, z, dirx, dirz, len, cam, putt, r, hAt, target, locked) {
       const step = putt ? Math.max(0.16, len / 34) : Math.max(1.5, len / 38), start = putt ? 0.12 : 2.5;
       let n = 0;
       for (let i = 0; i < N; i++) {
         const d = start + i * step;
-        if (d > len - (putt ? 0.02 : r)) break;
+        if (d > len - (putt ? 0.02 : target ? 0 : r)) break;
         p.set(x + dirx * d, 0, z + dirz * d); p.y = hAt(p.x, p.z) + (putt ? 0.004 : 0.05);
         const cd = Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z);
         const k = Math.max(putt ? 0.011 : 0.03, cd * 0.0021);
         s.set(k, 1, k * (putt ? 1.6 : 2.6)); m.compose(p, q, s); dots.setMatrixAt(n++, m);
       }
       dots.count = n; dots.instanceMatrix.needsUpdate = true;
-      const cx = x + dirx * len, cz = z + dirz * len;
+      const at = target || len, cx = x + dirx * at, cz = z + dirz * at;
+      spot.visible = !!target;
+      if (target) { const sx = x + dirx * len, sz = z + dirz * len, k = Math.max(0.25, Math.hypot(sx - cam.x, sz - cam.z) * 0.0075); spot.position.set(sx, hAt(sx, sz) + 0.1, sz); spot.scale.setScalar(k); }
+      ring.material.color.set(locked ? 0xf2b632 : COL.coral);
       const w = Math.max(r * (putt ? 0.2 : 0.07), Math.hypot(cx - cam.x, cz - cam.z) * 0.0024);
       for (let i = 0, k = 0; i <= RN; i++) {
         const a = (i / RN) * 6.28319, c = Math.cos(a), t = Math.sin(a);

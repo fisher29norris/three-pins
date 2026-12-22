@@ -29,6 +29,10 @@ const PUTT_ACC = P[S.GREEN].roll * G;
 export const PERFECT = 22;     // out of 1000
 export const GOOD = 150;
 
+/** Backspin the player can dial in: off, some, lots. Wedges and chips only. */
+export const canSpin = (club) => club >= 8 && club < PUTTER;
+const SPIN = [1, 2.2, 3.9], CHIP_SPIN = [1, 3.6, 7.5];
+
 /** How the lie changes a shot. Also drives the numbers shown on screen. */
 export function lieEffect(surface, club, plugged) {
   const wedge = club >= 9;
@@ -43,6 +47,7 @@ export function lieEffect(surface, club, plugged) {
 /**
  * shot: whole numbers only, so it can travel in a link unchanged.
  *   c club, a aim (65536 = full turn, 0 = straight downrange, + = right)
+ *   s backspin 0, 1 or 2 (wedges and chips)
  *   p power in thousandths (putter: intended roll in centimetres), k timing -1000..1000
  */
 export function simulate(course, from, shot, env, opts) {
@@ -62,6 +67,8 @@ export function simulate(course, from, shot, env, opts) {
   let x = from.x, z = from.z, y = H(x, z) + R;
   let vx, vy = 0, vz, wx = 0, wy = 0, wz = 0;
   let mode; // 0 air, 1 roll
+  let bite = 1; // how much of the turf's softness also kills the spin
+  let boost = 1; // added backspin. It bites on landing but does not change the carry, so the target stays honest
   let qx = 0, qz = 0; // while rolling: speed the ball's spin would carry it
 
   if (putt) {
@@ -90,6 +97,7 @@ export function simulate(course, from, shot, env, opts) {
     vx = fx * cl * sp; vz = fz * cl * sp; vy = dsin(loft) * sp;
     const w = club.spin * (sp / full) * eff.spin * (perfect ? 1.06 : 1);
     const ct = dcos(tilt), st = dsin(tilt);
+    if (canSpin(shot.c) && shot.s) boost = 1 + ((shot.c === PUTTER - 1 ? CHIP_SPIN : SPIN)[shot.s === 2 ? 2 : 1] - 1) * eff.spin * (1 - clamp(ak * 1.6, 0, 1));
     // right-hand vector is (-fz, 0, fx)
     wx = -fz * w * ct; wz = fx * w * ct; wy = -w * st;
     mode = 0;
@@ -194,6 +202,7 @@ export function simulate(course, from, shot, env, opts) {
         const gh = H(x, z);
         y = gh + R;
         if (flat) { if (firstLand < 0) firstLand = step; break; }
+        if (boost !== 1) { wx *= boost; wy *= boost; wz *= boost; boost = 1; bite = 0.45; }
         const sf = surface(x, z);
         if (firstLand < 0) firstLand = step;
         if (sf === S.WATER) { y = course.def.waterLevel; ev('splash', step, { v: Math.abs(vy) }); penalty = 1; break; }
@@ -213,7 +222,9 @@ export function simulate(course, from, shot, env, opts) {
           const u = Math.sqrt(ux * ux + uy * uy + uz * uz);
           const e = m.e * (1 - clamp(-vn * 0.018, 0, 0.45));
           const jn = (1 + e) * -vn;
+          let gripped = true;
           if (u > 1e-6) {
+            gripped = (u * 2) / 7 <= m.mu * jn;
             const jt = Math.min(m.mu * jn, (u * 2) / 7);
             const ix = ux / u, iy = uy / u, iz = uz / u;
             tx -= ix * jt; ty -= iy * jt; tz -= iz * jt;
@@ -222,7 +233,8 @@ export function simulate(course, from, shot, env, opts) {
           }
           const keep = 1 - m.soft * clamp(-vn / 13, 0, 1);
           tx *= keep; ty *= keep; tz *= keep;
-          wx *= keep; wy *= keep; wz *= keep;
+          const ks = 1 - (1 - keep) * (gripped ? 1 : bite);
+          wx *= ks; wy *= ks; wz *= ks;
           const up = -vn * e;
           ev('bounce', step, { v: -vn, vh: vhs, surface: sf, n: bounces });
           bounces++;
@@ -291,18 +303,18 @@ export function simulate(course, from, shot, env, opts) {
         if (drop > 1.55 * R) { holed = true; vx = ux * v; vz = uz * v; ev('cup', step, { v, slam: false }); break; }
         if (drop > 0.2 * R) {
           // Catches the edge: swings round the rim and loses pace.
-          const bite = clamp((drop / R - 0.2) / 1.35, 0, 1), side = off > 0 ? 1 : -1;
-          const turn = side * (0.25 + 1.5 * (Math.abs(off) / CUP)) * bite;
+          const catchy = clamp((drop / R - 0.2) / 1.35, 0, 1), side = off > 0 ? 1 : -1;
+          const turn = side * (0.25 + 1.5 * (Math.abs(off) / CUP)) * catchy;
           const n = Math.max(2, Math.ceil(time / DT));
           const c = dcos(turn / n), s = dsin(turn / n);
-          const loss = 1 - (0.45 * bite) / n;
-          ev('lip', step, { v: sp, bite });
+          const loss = 1 - (0.45 * catchy) / n;
+          ev('lip', step, { v: sp, bite: catchy });
           for (let i = 1; i <= n && step < MAX_STEPS; i++) {
             const a = vx * c - vz * s; vz = vx * s + vz * c; vx = a;
             vx *= loss; vz *= loss;
             x += vx * DT; z += vz * DT;
             const q = i / n;
-            y = H(x, z) + R - bite * 0.9 * R * 4 * q * (1 - q);
+            y = H(x, z) + R - catchy * 0.9 * R * 4 * q * (1 - q);
             if (step % REC === 0) path.push(x, y, z);
             step++;
           }

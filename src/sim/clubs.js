@@ -13,7 +13,7 @@ export const CLUBS = [
   { id: 'gw', name: 'Gap Wedge', short: 'GW', carry: 122, loft: 35, spin: 800 },
   { id: 'sw', name: 'Sand Wedge', short: 'SW', carry: 104, loft: 42, spin: 760 },
   { id: 'lw', name: 'Lob Wedge', short: 'LW', carry: 84, loft: 48, spin: 760 },
-  { id: 'chip', name: 'Chip', short: 'CH', carry: 24, loft: 27, spin: 200 },
+  { id: 'chip', name: 'Chip', short: 'CH', carry: 24, loft: 34, spin: 260 },
   { id: 'putter', name: 'Putter', short: 'PT', carry: 0, loft: 0, spin: 0 },
 ];
 export const PUTTER = CLUBS.length - 1;

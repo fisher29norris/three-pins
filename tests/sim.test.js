@@ -33,7 +33,7 @@ test('2000 random shots all finish somewhere sensible, twice the same', () => {
   for (let i = 0; i < 2000; i++) {
     const env = { pin, wind: { x: (R() - 0.5) * 14, z: (R() - 0.5) * 14 } };
     const c = Math.floor(R() * CLUBS.length);
-    const shot = { c, a: Math.floor(R() * 14000 - 5000), p: Math.floor(c === PUTTER ? 30 + R() * 2500 : 50 + R() * 1050), k: Math.floor(R() * 2001 - 1000) };
+    const shot = { c, a: Math.floor(R() * 14000 - 5000), p: Math.floor(c === PUTTER ? 30 + R() * 2500 : 50 + R() * 1050), k: Math.floor(R() * 2001 - 1000), s: i % 3 };
     const a = simulate(course, from, shot, env), b = simulate(course, from, shot, env);
     assert.deepEqual(a.end, b.end);
     assert.ok(a.path.every(Number.isFinite));
@@ -56,4 +56,13 @@ test('some straight putt from 2.5 m drops, and a hard one does not', () => {
   assert.ok(made > 0 && made < 16, 'made ' + made);
   assert.equal(ran, 0);
   assert.ok(CUP < 0.08);
+});
+
+test('backspin keeps the carry, stops sooner, and is lost on a mistimed swing', () => {
+  const env = { pin, wind: { x: 0, z: 0 } }, from = { x: 20, z: -322 };
+  const run = (s, k) => { const r = simulate(course, from, { c: 10, a: 4300, p: 800, k, s }, env); return [r.carryT, Math.hypot(r.end.x - from.x, r.end.z - from.z)]; };
+  const [t0, d0] = run(0, 30), [t1, d1] = run(1, 30), [t2, d2] = run(2, 30);
+  assert.equal(t0, t1); assert.equal(t0, t2);
+  assert.ok(d1 < d0 - 1 && d2 < d1 - 1, [d0, d1, d2].join());
+  assert.equal(run(0, 700)[1], run(2, 700)[1]);
 });

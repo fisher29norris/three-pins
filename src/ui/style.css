@@ -44,7 +44,7 @@ button { touch-action: manipulation; cursor: pointer; }
 .lab.show { opacity: 1; }
 .hinting #pinLab { opacity: 0; }
 #pinLab { background: var(--ink); color: var(--cream); } #pinLab::after { border-top-color: var(--ink); } #pinLab i { font-style: normal; font-weight: 600; font-size: 13px; opacity: .85; margin-left: 5px; }
-#landLab { background: var(--coral); color: #fff; } #landLab b { color: #2a0b04; } #landLab::after { bottom: auto; top: -7px; border: 6px solid transparent; border-top: 0; border-bottom-color: var(--coral); }
+#landLab { background: var(--coral); color: #fff; } #landLab b { color: #2a0b04; } #landLab i { font-style: normal; font-weight: 650; font-size: 13.5px; color: #2a0b04; display: block; text-align: center; margin-top: 1px; } #landLab i:empty { display: none; } #landLab.lock { background: var(--gold); } #landLab.lock::after { border-bottom-color: var(--gold); } #landLab::after { bottom: auto; top: -7px; border: 6px solid transparent; border-top: 0; border-bottom-color: var(--coral); }
 
 #bar { position: absolute; left: calc(var(--l) + 14px); right: calc(var(--r) + 14px); bottom: calc(var(--b) + 16px); display: flex; justify-content: center; gap: 10px; align-items: center; transition: transform .28s cubic-bezier(.3,1.2,.5,1), opacity .2s; }
 #club { flex: 1; max-width: 210px; text-align: center; padding: 9px 10px; } #club b { font-size: 19px; display: block; white-space: nowrap; } #club small { margin-top: 3px; white-space: nowrap; }
@@ -60,6 +60,10 @@ button { touch-action: manipulation; cursor: pointer; }
 #toast b { display: inline-block; font-size: 34px; font-weight: 800; line-height: 1; color: var(--ink); background: var(--cream); border: 2px solid var(--ink); border-radius: 14px; padding: 9px 18px 11px; box-shadow: 0 4px 0 var(--ink); }
 #toast.gold b { background: var(--gold); } #toast.bad b { background: var(--coral); color: #240a04; }
 #toast small { color: var(--cream); background: var(--ink); display: table; margin: 10px auto 0; padding: 6px 12px 7px; border-radius: 9px; font-size: 16px; } #toast small:empty { display: none; }
+#bSpin .f { fill: var(--coral); stroke: var(--ink); stroke-width: 1.6; transition: transform .18s; } #bSpin[data-s="1"], #bSpin[data-s="2"] { background: var(--gold); } #bSpin[data-s="1"] .f { transform: translateY(3px); } #bSpin[data-s="2"] .f { transform: translateY(5.4px); } #bSpin[hidden] { display: none; }
+#read { position: absolute; left: 0; right: 0; bottom: calc(var(--b) + 22px); display: flex; justify-content: center; gap: 8px; opacity: 0; transform: translateY(16px); transition: opacity .2s, transform .25s; pointer-events: none; }
+#read.show { opacity: 1; transform: none; }
+#read div { background: var(--cream); border: 2px solid var(--ink); border-radius: 13px; box-shadow: 0 3px 0 var(--ink); padding: 6px 13px 8px; text-align: center; min-width: 96px; } #read small { font-size: 12.5px; } #read b { font-size: 17px; white-space: nowrap; display: block; margin-top: 2px; } #read b.gold { color: #8a5a00; } #read b.bad { color: #b3321a; }
 #hint { position: absolute; left: calc(var(--l) + 14px); right: calc(var(--r) + 166px); bottom: calc(var(--b) + 98px); display: grid; place-items: center; pointer-events: none; opacity: 0; transition: opacity .25s; }
 #hint.show { opacity: 1; } #hint.high { left: 0; right: 0; bottom: auto; top: calc(var(--t) + 88px); }
 #hint span { background: var(--ink); color: var(--cream); font-size: 17px; border-radius: 12px; padding: 9px 13px 11px; max-width: 300px; text-align: center; margin: 0; text-wrap: balance; }
