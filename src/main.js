@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildCourse, S, SURFACE_NAME } from './sim/course.js';
-import hole from './sim/holes/old-oak.js';
+import { HOLES } from './sim/holes/index.js';
+import { conditions, playHoleNow, teeBall, maxScore } from './sim/play.js';
 import { simulateSteps, lieEffect, canSpin, R as BALL_R, PERFECT, GOOD, CUP } from './sim/ball.js';
 import { CLUBS, PUTTER, YD } from './sim/clubs.js';
 import { rng } from './sim/dmath.js';
@@ -16,6 +17,14 @@ import { setupPose, overviewPose, planSteps } from './view/camera.js';
 import { createMeter } from './ui/meter.js';
 import { sfx, unlock, setMuted, isMuted, sleep, buzz, crowd, ambience, prepareSounds, __bank } from './ui/audio.js';
 import { LEVELS, createQuality } from './quality.js';
+import { buildGhosts } from './view/ghosts.js';
+import { PLAYER } from './ui/colors.js';
+import { roundKey, standings } from './challenge/codec.js';
+import { newRound, drawHole, turn, endHole } from './challenge/round.js';
+import * as store from './challenge/store.js';
+import { createFlow } from './flow.js';
+
+const hole = HOLES[0];
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -78,13 +87,14 @@ const slopeView = buildSlope(course, terrain, uniforms); scene.add(slopeView.mes
 const trail = buildTrail(); scene.add(trail.mesh);
 const fx = buildParticles(); scene.add(fx.mesh);
 const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 20, 14), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xc8c8c0, fog: false, toneMapped: false }));
-ballMesh.add(new THREE.Mesh(new THREE.TorusGeometry(BALL_R * 0.99, BALL_R * 0.07, 6, 24), new THREE.MeshLambertMaterial({ color: 0xf0583a, emissive: 0x501708 })));
+const stripe = new THREE.MeshLambertMaterial({ color: 0xf0583a, emissive: 0x501708 }); ballMesh.add(new THREE.Mesh(new THREE.TorusGeometry(BALL_R * 0.99, BALL_R * 0.07, 6, 24), stripe));
 scene.add(ballMesh);
 // Against a bright sky a white ball needs a dark edge to stay readable.
 const rim = new THREE.Mesh(new THREE.SphereGeometry(BALL_R * 1.32, 18, 12), new THREE.MeshBasicMaterial({ color: 0x17352b, side: THREE.BackSide, toneMapped: false, fog: false })); scene.add(rim);
 const ballPos = new THREE.Vector3(); // true centre of the ball; the drawn one may be enlarged
 const dressing = buildDressing(course, terrain, uniforms, longName()), marks = buildMarks(ground), confetti = buildConfetti();
 scene.add(dressing.group, marks.mesh, confetti.mesh);
+const ghosts = buildGhosts(ground, course, BALL_R, $('tags')); scene.add(ghosts.group);
 mark('dressing');
 const blobTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 4, 32, 32, 31);
@@ -96,7 +106,7 @@ ballShadow.renderOrder = 3; scene.add(ballShadow);
 
 /* ------------------------------------------------------------------ sizing */
 let W = 1, H = 1, scale = 1, level = '';
-const backdropOnly = [grass.group, pinObj.group, club.root, club.shade, aimView.group, slopeView.mesh, trail.mesh, fx.mesh, ballMesh, rim, ballShadow, marks.mesh];
+const backdropOnly = [grass.group, pinObj.group, club.root, club.shade, aimView.group, slopeView.mesh, trail.mesh, fx.mesh, ballMesh, rim, ballShadow, marks.mesh, ghosts.group];
 /** Graphics level: scenery, shadows and sharpness only. Nothing the player needs to see or feel. */
 function applyLevel(name, soft = 1) {
   const L = LEVELS[name]; scale = Math.max(0.8, Math.min(devicePixelRatio || 1, L.scale) * soft);
@@ -131,29 +141,51 @@ const grad = [0, 0], tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tmp3
 let touchedAt = 0;
 function setState(s) { if (s === 'aim') touchedAt = now; state = s; stateT = 0; app.dataset.state = s; dirty = true; }
 
-function newHole() {
-  drama = null; cheerWant = 0; job = null; fly = null; confetti.mesh.visible = false;
-  const seed = query.has('seed') ? +query.get('seed') : (Math.random() * 1e9) | 0, R = rng(seed);
-  const p = hole.pins[Math.floor(R() * hole.pins.length)];
-  pin = { x: p[0], z: -p[1] };
-  const mph = 2 + Math.floor(R() * 12), a = Math.floor(R() * 16) / 16 * TAU;
-  env = { pin, wind: { x: (Math.round(Math.sin(a) * mph * 447) / 1000), z: (Math.round(-Math.cos(a) * mph * 447) / 1000) }, mph, ang: a };
+/** The round in progress, or null while practicing. seat: which player and hole is up. */
+let run = null, seat = null, freeHole = null;
+const seedRng = () => rng(query.has('seed') ? +query.get('seed') : (Math.random() * 1e9) | 0);
+/** Set the pin and the wind, and put the ball where these shots left it. */
+function setHole(h, shots = [], others = [], color = 0) {
+  drama = null; cheerWant = 0; job = null; fly = null; tween = null; ptr = null; confetti.mesh.visible = false; shot = null;
+  env = conditions(hole, h); pin = env.pin; const mph = env.mph;
   uniforms.wind.value.set(env.wind.x, env.wind.z);
   uniforms.cup.value.set(pin.x, pin.z, CUP * CUP, 0);
   pinObj.group.position.set(pin.x, ground(pin.x, pin.z), pin.z);
   pinObj.top.rotation.y = Math.atan2(-env.wind.z, env.wind.x);
-  ball = { x: hole.tee.x, z: -hole.tee.d, plug: false }; ballPos.set(ball.x, ground(ball.x, ball.z) + BALL_R, ball.z); strokes = 0; log = []; marks.clear();
+  ball = teeBall(hole); strokes = 0; log = []; marks.clear();
+  const c = PLAYER[color]; stripe.color.set(c.hex); stripe.emissive.set(c.hex).multiplyScalar(0.33); trailColor = c.hex;
+  if (shots.length) { // carry on from the middle of a hole
+    const q = playHoleNow(course, env, shots.map(([c, a, p, k, s]) => ({ c, a, p, k, s }))); ball = { ...q.ball }; strokes = q.strokes;
+    log = q.legs.map((l) => ({ ...l.shot, pure: l.perfect && l.shot.c !== PUTTER, far: l.penalty ? 0 : Math.hypot(l.end.x - l.from.x, l.end.z - l.from.z), pen: l.penalty }));
+  }
   if (query.has('at')) { const q = query.get('at').split(',').map(Number); ball = { x: q[0], z: -q[1], plug: false }; }
+  ghosts.load(env, others, log.length);
   $('windN').textContent = mph; $('wind').classList.toggle('calm', mph < 1);
   placeBall(); hud();
 }
+let trailColor = '#fff6df';
+function newHole() { run = seat = null; freeHole = drawHole(seedRng()); setHole(freeHole, [], [], store.me().color); }
+/** Everyone whose shots on this hole we know, apart from whoever is about to play it. */
+function rivals(r, s) {
+  const p = r.players[s.who], c = store.challenge(roundKey(r.round)), seen = new Set(r.kind === 'again' ? [] : [p.id]), out = [];
+  const add = (q, shots) => { if (seen.has(q.id) || !shots || !shots.length || q.scores.length <= s.hole) return; seen.add(q.id); out.push({ name: q.name || 'You', color: q.color, shots, score: q.scores[s.hole] }); };
+  if (r.kind !== 'again') r.players.forEach((q) => add(q, q.shots[s.hole]));
+  if (c) standings(c.results).forEach((q) => add(q, q.shots && q.shots[s.hole])); return out.slice(0, 8);
+}
+/** Start or carry on with whoever is up next. */
+function startSeat(quick) {
+  seat = turn(run); const p = run.players[seat.who], shots = p.shots[seat.hole]; setHole(run.round.holes[seat.hole], shots, rivals(run, seat), p.color);
+  if (strokes >= maxScore(hole) || (shots.length && log.length && playedOut(shots))) { endHole(run, seat.who, strokes); store.saveRun(run); return turn(run) ? startSeat(quick) : flow.over(); } // the last shot was already in when the page closed
+  if (query.has('at') || quick || shots.length || seat.hole) setupShot(true); else startFly();
+}
+const playedOut = (shots) => playHoleNow(course, env, shots.map(([c, a, p, k, s]) => ({ c, a, p, k, s }))).done;
 const surf = () => course.surface(ball.x, ball.z);
 function placeBall() { ballPos.set(ball.x, ground(ball.x, ball.z) + BALL_R, ball.z); ballMesh.visible = true; trail.mesh.visible = false; }
 function yards(m) { return Math.round(m / YD); }
 function longName() { let d = 0; const q = [[hole.tee.x, hole.tee.d], ...hole.route]; for (let i = 1; i < q.length; i++) d += Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]); return yards(d); }
 function hud() {
   $('hName').textContent = hole.name;
-  $('hInfo').textContent = `Par ${hole.par} · Shot ${Math.min(strokes + 1, hole.par * 2)}`;
+  $('hInfo').textContent = `Par ${hole.par} · Shot ${Math.min(strokes + 1, hole.par * 2)}`; document.querySelector('.flagno').textContent = seat ? seat.hole + 1 : 1;
 }
 
 /** Fresh shot: pick a target, a club and a camera. */
@@ -298,8 +330,8 @@ const up = (e) => {
 };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
 document.addEventListener('gesturestart', (e) => e.preventDefault());
-document.addEventListener('touchmove', (e) => { if (!e.target.closest('button')) e.preventDefault(); }, { passive: false });
-document.addEventListener('contextmenu', (e) => e.preventDefault());
+document.addEventListener('touchmove', (e) => { if (!e.target.closest('button, input, .scroll')) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', (e) => { if (!e.target.closest('#pImg, input')) e.preventDefault(); });
 
 function ballScreen() { tmp.copy(ballPos).project(camera); return [(tmp.x * 0.5 + 0.5) * W, (-tmp.y * 0.5 + 0.5) * H]; }
 /** Within 3% of the target counts as on it. */
@@ -339,7 +371,7 @@ function showPower() {
   meter.setPull(power, `${y} yd`, locked ? 'On target' : power > 1 ? 'Overswing' : `${off > 0 ? '+' : '\u2212'}${Math.abs(off)} yd`, locked);
 }
 function makeShot(k) {
-  let a = Math.round((aim / TAU) * 65536);
+  const a = ((Math.round((aim / TAU) * 65536) + 32768) & 65535) - 32768; // one turn, so it fits in a link
   return { c: clubI, a, p: putt ? Math.max(5, Math.round(power * putMax * 100)) : Math.round(power * 1000), k, s: putt ? 0 : spin };
 }
 function release() {
@@ -384,7 +416,8 @@ function readout(q) {
   el.classList.add('show'); readLeft = 3.2;
 }
 function impact() {
-  strokes++; log.push(pendingShot); pendingShot.pure = shot.perfect; pendingShot.far = shot.penalty ? 0 : Math.hypot(shot.rest.x - shot.from.x, shot.rest.z - shot.from.z);
+  strokes++; log.push(pendingShot); ghosts.launch(log.length - 1); if (run) { const q = pendingShot; run.players[seat.who].shots[seat.hole].push([q.c, q.a, q.p, q.k, q.s || 0]); run.at = Date.now(); store.saveRun(run); }
+  pendingShot.pure = shot.perfect; pendingShot.far = shot.penalty ? 0 : Math.hypot(shot.rest.x - shot.from.x, shot.rest.z - shot.from.z);
   const i = shot.input, ak = Math.abs(i.k), quality = putt ? 'normal' : shot.perfect ? 'perfect' : ak > 520 ? 'mishit' : 'normal';
   const s = shot.lie, surface = s === S.SAND ? 'sand' : s === S.ROUGH || s === S.DEEP ? 'rough' : 'turf';
   const pw = putt ? clamp(i.p / 1500, 0.1, 1) : i.p / 1000;
@@ -409,7 +442,7 @@ function impact() {
     } else if (quality === 'mishit') { fx.burst(p.x, y, p.z, 7, { kind: 1, spread: 0.6, up: 0.5, life: 0.6, size: 0.4, grow: 0.7, colors: ['#a08a62', '#8c7a55'], g: 0.2, drag: 2 }); toast(i.k < 0 ? 'Hook' : 'Slice', '', 'bad', 1100); shake = 0.5; }
     readout(quality);
   }
-  trail.mat.uniforms.uC.value.set(quality === 'perfect' ? 0xffd45e : 0xfff6df);
+  trail.mat.uniforms.uC.value.set(quality === 'perfect' ? 0xffd45e : run ? trailColor : 0xfff6df);
   playT = 0; evI = 0; rate = 1; setState('play'); trail.mesh.visible = !putt;
   meterLeft = 0.17; plotDrama();
   if (putt) meter.hide();
@@ -476,7 +509,8 @@ const NAMES = { '-3': 'Albatross', '-2': 'Eagle', '-1': 'Birdie', 0: 'Par', 1: '
 function finish() {
   const before = { x: shot.from.x, z: shot.from.z };
   strokes += shot.penalty; ball = { ...shot.end };
-  const max = hole.par * 2;
+  const max = maxScore(hole);
+  if (run && (shot.holed || strokes >= max)) { endHole(run, seat.who, Math.min(max, strokes)); store.saveRun(run); }
   if (shot.holed) {
     const n = strokes === 1 ? 'Hole in one' : NAMES[strokes - hole.par] || `${strokes} shots`;
     toast(n, `${strokes} on a par ${hole.par}`, strokes <= hole.par ? 'gold' : '', 2100); if (strokes <= hole.par) sfx.good();
@@ -503,7 +537,9 @@ function result() {
   $('dScore').textContent = strokes; $('dVs').textContent = strokes === hole.par ? 'Level' : `${strokes > hole.par ? '+' : '\u2212'}${Math.abs(strokes - hole.par)}`;
   const drive = log[0] && log[0].far ? yards(log[0].far) : 0, putts = log.filter((l) => l.c === PUTTER).length, pure = log.filter((l) => l.pure).length;
   [drive ? `${drive} yd` : '\u2013', putts, pure].forEach((v, i) => ($('dStats').children[i].firstElementChild.textContent = v));
-  $('dLine').textContent = !holed ? `${strokes} is the most you can score here. Fresh start?` : strokes === 1 ? 'One swing. In the cup.' : LINES[strokes - hole.par] || 'Tough one. The wind and the pin move every time, so try again.';
+  orbitPin = true; $('done').classList.toggle('run', !!run); $('bHome').hidden = !!run; $('dRound').hidden = !run;
+  $('dLine').textContent = !holed ? `${strokes} is the most you can score here. On to the next one.` : strokes === 1 ? 'One swing. In the cup.' : LINES[strokes - hole.par] || 'Tough one. The wind and the pin move every time, so try again.';
+  if (run) flow.card(); else $('bAgain').textContent = 'Play it again';
   setState('done');
 }
 
@@ -526,18 +562,19 @@ function shotPoseForTee() { aim = Math.atan2(hole.route[0][0] - ball.x, hole.rou
 function skipFly() { if (stateT < 0.4) return; $('toast').classList.remove('show'); setupShot(true); }
 
 /* -------------------------------------------------------------- frame loop */
-let titleT = 0;
+let titleT = 0, orbitPin = false, cut = false;
+const SHEETS = ['title', 'done', 'who', 'pass', 'hand', 'invite', 'board', 'list', 'oops'];
 function step(dt) {
   now += dt; stateT += dt;
   if (toastLeft > 0 && (toastLeft -= dt) <= 0) $('toast').classList.remove('show');
   if (readLeft > 0 && ((readLeft -= dt) <= 0 || state === 'aim')) { readLeft = 0; $('read').classList.remove('show'); }
   if (meterLeft > 0 && (meterLeft -= dt) <= 0) meter.hide();
   uniforms.time.value = (uniforms.time.value + dt) % 3600;
-  if (state === 'title' || state === 'done') {
-    titleT += dt * 0.05; const g = state === 'done' ? pinObj.group.position : tmp.set(hole.heroTrees[0][0] + 10, 3, 12 - hole.heroTrees[0][1]), r = state === 'done' ? 9 : 46, hh = state === 'done' ? 3 : 5, a = 0.35 + Math.sin(titleT) * 0.4;
-    const to = { pos: tmp2.set(g.x + Math.sin(a) * r, g.y + hh, g.z + Math.cos(a) * r), look: new THREE.Vector3(g.x, g.y + (state === 'done' ? -1.5 : 17), g.z) };
+  if (SHEETS.includes(state)) {
+    titleT += dt * 0.05; const g = orbitPin ? pinObj.group.position : tmp.set(hole.heroTrees[0][0] + 10, 3, 12 - hole.heroTrees[0][1]), r = orbitPin ? 9 : 46, hh = orbitPin ? 3 : 5, a = 0.35 + Math.sin(titleT) * 0.4;
+    const to = { pos: tmp2.set(g.x + Math.sin(a) * r, g.y + hh, g.z + Math.cos(a) * r), look: new THREE.Vector3(g.x, g.y + (orbitPin ? -1.5 : 17), g.z) };
     to.pos.y = Math.max(to.pos.y, ground(to.pos.x, to.pos.z) + 1.5);
-    const k = state === 'title' && stateT < 0.1 && titleT < 0.02 ? 1 : 1 - Math.exp(-dt * 2); cur.pos.lerp(to.pos, k); cur.look.lerp(to.look, k); cur.fov += (50 - cur.fov) * k;
+    const k = titleT < 0.02 || cut ? 1 : 1 - Math.exp(-dt * 2); cur.pos.lerp(to.pos, k); cur.look.lerp(to.look, k); cur.fov += (50 - cur.fov) * k; cut = false;
   } else if (state === 'fly') {
     const u = ease(clamp(stateT / 5.4, 0, 1)) * 0.5 + clamp(stateT / 5.4, 0, 1) * 0.5;
     flyC[0].getPoint(u, cur.pos); flyC[1].getPoint(u, cur.look); cur.pos.y = Math.max(cur.pos.y, ground(cur.pos.x, cur.pos.z) + 2); cur.fov = 50;
@@ -576,6 +613,7 @@ function step(dt) {
   const wantClub = (state === 'aim' && !look && !swapTo) || state === 'timing' || state === 'swing' || (state === 'play' && stateT < 0.22);
   clubShow = clamp(clubShow + (wantClub ? 1 : -1) * dt * (swapTo ? 11 : 7), 0, 1);
   if (swapTo && clubShow === 0) { club.set(swapTo); swapTo = null; }
+  if (clubShow === 0 && state !== 'swing') clubAng = 0; // the next club starts at the ball, not halfway through the last swing
   club.root.visible = clubShow > 0.02;
   const showK = clubShow * clubShow * (3 - 2 * clubShow);
   if (club.root.visible) {
@@ -615,7 +653,7 @@ function step(dt) {
   const bs = inHole ? 1 : Math.max(1, ((state === 'play' ? 4.6 + clamp((ballPos.y - ground(ballPos.x, ballPos.z)) / 6, 0, 1) * 1.1 : 4.6) * bd) / px / BALL_R); ballMesh.scale.setScalar(bs);
   const gy = ground(ballPos.x, ballPos.z), alt = Math.max(0, ballPos.y - gy - BALL_R);
   // An enlarged ball is lifted by the extra radius, so it always sits on the turf, never in it.
-  if (state !== 'play' && state !== 'rest' && state !== 'done') ballPos.y = gy + BALL_R;
+  if (state !== 'play' && state !== 'rest' && !(orbitPin && SHEETS.includes(state))) ballPos.y = gy + BALL_R;
   ballMesh.position.copy(ballPos); if (!inHole) ballMesh.position.y = Math.max(ballPos.y + BALL_R * (bs - 1), gy + BALL_R * bs);
   rim.visible = ballMesh.visible && alt > 1.5 && state === 'play'; rim.position.copy(ballMesh.position); rim.scale.setScalar(bs);
   ballShadow.visible = ballMesh.visible && !(inHole && ballPos.y < gy); { const o = alt * 0.6 + BALL_R * bs * 1.7; ballShadow.position.set(ballPos.x - SUN.x * o, 0, ballPos.z - SUN.z * o); ballShadow.rotation.y = Math.atan2(SUN.x, SUN.z); }
@@ -625,6 +663,7 @@ function step(dt) {
   pinObj.halo.scale.setScalar(Math.max(CUP * 1.02, (7 * pd) / px)); pinObj.halo.material.opacity = 1 - pinShow;
   const hidePin = putt && dist < 40 && ['aim', 'timing', 'swing', 'play', 'settle', 'rest'].includes(state);
   pinShow += ((hidePin ? 0 : 1) - pinShow) * Math.min(1, dt * 5); pinObj.top.visible = pinShow > 0.03; pinObj.top.position.y = (1 - pinShow) * 1.6; pinObj.top.scale.multiplyScalar(0.3 + 0.7 * pinShow);
+  if (ghosts.count) { if (state === 'fly' || state === 'settle' || state === 'aim' || state === 'rest') ghosts.work(2); ghosts.update(dt * (state === 'play' ? rate : held && state === 'rest' ? 2 : 1), camera, W, H, !SHEETS.includes(state) && state !== 'fly', ballMesh.position); }
   labels(showAim);
 }
 let dialX = 0, dialY = 0, wish = 0, tgt = 0, full = 1, spin = 0, zone = 1, locked = false, swapTo = null, meterLeft = 0, landLen = 0, lookOut = 0;
@@ -666,19 +705,34 @@ function loop(t) {
   requestAnimationFrame(loop);
   if (document.hidden || state === 'sorry') { last = t; return; }
   // Nothing much moves if you put the phone down for a while, so half the frames will do.
-  const idle = menuOpen || (state === 'aim' && !ptr && !tween && !dirty && !look && stateT > 0.6 && now - touchedAt > 8) || state === 'done' || state === 'title';
+  const idle = menuOpen || (state === 'aim' && !ptr && !tween && !dirty && !look && !ghosts.flying && stateT > 0.6 && now - touchedAt > 8) || SHEETS.includes(state);
   if (idle && (skip = !skip) && t - last < 24) return;
   const raw = (t - last) / 1000; last = t; dirty = false;
   step(menuOpen ? 0 : Math.min(raw, 0.1));
   // Build one club and its picture at a time behind the title, so picking a club later never stalls.
-  if (state === 'title' && stateT > 0.6 && warm < club.ids.length && ++warmTick % 12 === 0) club.picture(club.ids[warm++], scene);
+  if ((state === 'title' || state === 'invite' || state === 'who') && stateT > 0.6 && warm < club.ids.length && ++warmTick % 12 === 0) club.picture(club.ids[warm++], scene);
   renderer.render(scene, camera);
   if (!idle) quality.frame(raw, state !== 'play' && state !== 'timing' && state !== 'swing' && !ptr);
 }
 
 /* ----------------------------------------------------------------- buttons */
-$('bPlay').onclick = () => { club.ready(scene); unlock(); ambience(env.mph, hole.water.length > 0); sfx.tap(); newHole(); query.has('at') ? setupShot(true) : startFly(); };
-$('bAgain').onclick = () => { sfx.tap(); if (window.__newer) return location.replace(window.__newer); newHole(); setupShot(true); };
+/** First touch: browsers only allow sound after one. */
+function wake() { club.ready(scene); unlock(); ambience(env.mph, hole.water.length > 0); }
+const flow = createFlow({
+  wake, sfx, toast, show(name, pinView) { hint(''); tween = null; if (pinView !== undefined && pinView !== orbitPin) { orbitPin = pinView; cut = true; } setState(name); },
+  begin(r, quick) { run = r; wake(); store.saveRun(r); startSeat(quick); }, free() { wake(); newHole(); query.has('at') ? setupShot(true) : startFly(); }, idle() { newHole(); },
+  newRound: () => newRound(seedRng()), run: () => run, seat: () => seat, confetti() { orbitPin = true; tmp.copy(pinObj.group.position); confetti.fire(tmp, uniforms.wind.value); },
+  /** A clean picture of the green for the results card. */
+  photo() {
+    const p = pinObj.group.position, was = [camera.position.clone(), camera.quaternion.clone(), camera.fov, confetti.mesh.visible], c = document.createElement('canvas');
+    camera.position.set(p.x - 9, p.y + 3.4, p.z + 13); camera.position.y = Math.max(camera.position.y, ground(camera.position.x, camera.position.z) + 1.6); camera.lookAt(p.x, p.y + 0.2, p.z); camera.fov = 46; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); sky.position.copy(camera.position);
+    const hid = [ballMesh, ballShadow, club.root, club.shade, ghosts.group].map((m) => [m, m.visible]); hid.forEach(([m]) => (m.visible = false)); pinObj.top.visible = true; pinObj.top.scale.setScalar(1.25); pinObj.top.position.y = 0;
+    grass.update(camera.position, p); renderer.render(scene, camera); c.width = renderer.domElement.width; c.height = renderer.domElement.height; c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+    hid.forEach(([m, v]) => (m.visible = v)); camera.position.copy(was[0]); camera.quaternion.copy(was[1]); camera.fov = was[2]; camera.updateProjectionMatrix(); return c;
+  },
+});
+$('bAgain').onclick = () => { sfx.tap(); if (run) return flow.next(); if (window.__newer) return location.replace(window.__newer); newHole(); setupShot(true); };
+$('bHome').onclick = () => { sfx.tap(); flow.home(); };
 $('cPrev').onclick = () => { if (clubI > 0) { clubI--; sfx.tap(); clubHud(); hints(); dirty = true; } };
 $('cNext').onclick = () => { if (clubI < PUTTER - 1) { clubI++; sfx.tap(); clubHud(); hints(); dirty = true; } };
 $('bLook').onclick = () => { sfx.tap(); toggleLook(); };
@@ -686,7 +740,7 @@ function spinHud() { const b = $('bSpin'); b.hidden = !canSpin(clubI); b.dataset
 $('bSpin').onclick = () => { spin = (spin + 1) % 3; sfx.tap(); taught(16); spinHud(); hints(); dirty = true; };
 /* Settings. The game waits while the sheet is open. */
 let menuOpen = false;
-function menu(open) { if (open && (state === 'timing' || state === 'swing')) return; menuOpen = open; app.classList.toggle('menu', open); $('mLeave').hidden = $('mRestart').hidden = state === 'title'; dirty = true; if (open) settingsHud(); }
+function menu(open) { if (open && (state === 'timing' || state === 'swing')) return; menuOpen = open; app.classList.toggle('menu', open); $('mLeave').hidden = SHEETS.includes(state); $('mRestart').hidden = SHEETS.includes(state) || !!run; $('mName').hidden = state !== 'title'; $('mLeaveText').textContent = run ? 'Save and leave' : 'Back to the start screen'; dirty = true; if (open) settingsHud(); }
 function settingsHud() {
   app.classList.toggle('muted', isMuted()); $('mSound').setAttribute('aria-checked', !isMuted());
   for (const b of $('mGfx').children) b.classList.toggle('sel', b.dataset.q === quality.choice);
@@ -699,16 +753,18 @@ $('mClose').onclick = () => { sfx.tap(); menu(false); };
 $('menu').onclick = (e) => { if (e.target === $('menu')) menu(false); };
 $('mGfx').onclick = (e) => { const q = e.target.closest('button')?.dataset.q; if (!q) return; sfx.tap(); quality.choose(q); settingsHud(); };
 $('mHints').onclick = () => { sfx.tap(); seenHints = 0; aimed = false; try { localStorage.removeItem('tp.taught'); } catch {} menu(false); if (state === 'aim') hints(); };
-$('mRestart').onclick = () => { sfx.tap(); menu(false); tween = null; ptr = null; newHole(); setupShot(true); };
-$('mLeave').onclick = () => { sfx.tap(); menu(false); tween = null; hint(''); newHole(); setState('title'); };
+$('mRestart').onclick = () => { sfx.tap(); menu(false); const h = freeHole; setHole(h, [], [], store.me().color); setupShot(true); };
+$('mLeave').onclick = () => { sfx.tap(); menu(false); flow.home(); };
+$('mName').onclick = () => { sfx.tap(); menu(false); flow.rename(); };
 document.addEventListener('visibilitychange', () => { sleep(document.hidden); quality.reset(); });
 
 new ResizeObserver(resize).observe(app);
 const quality = createQuality({ renderer, bootMs: performance.now() - T0, apply: applyLevel }); quality.start(); settingsHud();
-mark('capture'); newHole(); resize(); setState('title'); step(0.001); mark('ready');
+mark('capture'); newHole(); resize(); flow.boot(); step(0.001); mark('ready');
 if (!manual) { renderer.compile(scene, camera); requestAnimationFrame((t) => { last = t; loop(t); }); }
 window.__tp = {
   quality, uniforms, club, fitCard, hideBall() { ballMesh.visible = ballShadow.visible = false; }, near: nearFor, bank: __bank, applyLevel,
+  store, ghosts, flow, HOLES, get run() { return run; },
   step(dt, draw) { step(dt); if (draw) renderer.render(scene, camera); }, THREE, renderer, course,
   scene, get s() { return { state, clubShow, drawn: club.id, tgt, full, spin, zone, locked, look, v: timing && timing.v, clubY: club.root.position.y, ballY: ballMesh.position.y, ballR: BALL_R * ballMesh.scale.x, gy: ground(ballPos.x, ballPos.z), ball, pin, strokes, aim, clubI, putt, dist, power, shot, putMax, playT, T: plan && plan.T, scale, cam: cur.pos.toArray(), look: cur.look.toArray(), info: renderer.info.render }; },
   needle: () => (timing ? needleAt(now) : null),
