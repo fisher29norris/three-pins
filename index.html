@@ -11,7 +11,7 @@
 // GitHub Pages lets phones keep an old page for ten minutes, and an open tab for days.
 // So the page asks which version is newest, and swaps itself for it when no shot is in progress.
 (function () {
-  var mine = '8', busy = false;
+  var mine = '9', busy = false;
   function calm(back) { var a = document.getElementById('app'); return !a || /^(load|title|sorry)$/.test(a.dataset.state) || (back && a.dataset.state === 'done'); }
   window.__checkUpdate = function (back) {
     if (busy || !window.fetch) return; busy = true;
@@ -28,7 +28,7 @@
 })();
 </script>
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <script type="module" crossorigin src="./assets/index-DTddaolc.js"></script>
+  <script type="module" crossorigin src="./assets/index-QX4b2gJx.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-BXQqUrJh.css">
 </head>
 <body>
@@ -58,7 +58,7 @@
     <h1><svg viewBox="0 0 96 74" aria-hidden="true"><g stroke="#17352b" stroke-width="4" stroke-linecap="round"><path d="M14 70V22"/><path d="M44 70V8"/><path d="M74 70V28"/></g><path fill="#f0583a" d="M16 22l20 7-20 8z"/><path fill="#f2b632" d="M46 8l24 8.500-24 9z"/><path fill="#2f7f86" d="M76 28l18 6.500-18 7z"/></svg>Three<br>Pins</h1>
     <p>One thumb. A few good swings.</p>
     <button id="bPlay" class="cta">Play the hole</button>
-    <small id="ver">Version 8</small>
+    <small id="ver">Version 9</small>
   </section>
   <section id="done" class="screen">
     <div class="sheet"><small id="dHole"></small><h2 id="dName"></h2>
