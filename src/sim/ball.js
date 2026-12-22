@@ -253,7 +253,7 @@ export function simulate(course, from, shot, env, opts) {
       let sp = Math.sqrt(vx * vx + vz * vz);
       const res = m.roll * G * DT;
       const steep = Math.sqrt(g2[0] * g2[0] + g2[1] * g2[1]) * (5 / 7);
-      if (sp <= res + 0.012 && sl < 0.15 && steep < m.roll * 1.25) { vx = vz = 0; ev('stop', step); break; }
+      if (sp <= res + 0.012 && sl < 0.15 && steep * (5 / 7) < m.roll * 1.25) { vx = vz = 0; ev('stop', step); break; }
       if (sp > 0) {
         const kk = Math.max(0, sp - res) / sp;
         vx *= kk; vz *= kk; qx *= kk; qz *= kk; sp *= kk;

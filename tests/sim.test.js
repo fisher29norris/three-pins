@@ -8,7 +8,7 @@ import { CLUBS, PUTTER } from '../src/sim/clubs.js';
 import { rng, dsin, dcos } from '../src/sim/dmath.js';
 
 const course = buildCourse(hole);
-const pin = { x: 38, z: -297 };
+const pin = { x: 50, z: -389 };
 
 test('trig stays close to the real thing', () => {
   for (let x = -20; x < 20; x += 0.013) {
@@ -50,8 +50,8 @@ test('some straight putt from 2.5 m drops, and a hard one does not', () => {
   const env = { pin, wind: { x: 0, z: 0 } };
   let made = 0, ran = 0;
   for (let a = -600; a <= 600; a += 40) {
-    if (simulate(course, { x: 38, z: -294.5 }, { c: PUTTER, a, p: 300, k: 0 }, env).holed) made++;
-    if (simulate(course, { x: 38, z: -294.5 }, { c: PUTTER, a, p: 2500, k: 0 }, env).holed) ran++;
+    if (simulate(course, { x: 50, z: -386.5 }, { c: PUTTER, a, p: 300, k: 0 }, env).holed) made++;
+    if (simulate(course, { x: 50, z: -386.5 }, { c: PUTTER, a, p: 2500, k: 0 }, env).holed) ran++;
   }
   assert.ok(made > 0 && made < 16, 'made ' + made);
   assert.equal(ran, 0);

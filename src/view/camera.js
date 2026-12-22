@@ -16,9 +16,9 @@ export function setupPose(ball, dirx, dirz, putt, dist, ground) {
 
 /** Standing high and short of the landing spot, looking down at it. */
 export function overviewPose(x, z, dirx, dirz, len, ground) {
-  const back = Math.min(58, 16 + len * 0.28), pos = V().set(x + dirx * (len - back), 0, z + dirz * (len - back));
+  const back = Math.min(40, 12 + len * 0.22), pos = V().set(x + dirx * (len - back), 0, z + dirz * (len - back));
   const gy = ground(x + dirx * len, z + dirz * len);
-  pos.y = Math.max(gy, ground(pos.x, pos.z)) + back * 0.8;
+  pos.y = Math.max(gy, ground(pos.x, pos.z)) + back * 0.82;
   return { pos, look: V().set(x + dirx * len, gy - back * 0.1, z + dirz * len), fov: 50 };
 }
 

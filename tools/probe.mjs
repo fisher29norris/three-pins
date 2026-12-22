@@ -4,7 +4,7 @@ import { simulate } from '../src/sim/ball.js';
 import { CLUBS, YD } from '../src/sim/clubs.js';
 const c = buildCourse(hole);
 console.log('trees', c.trees.length);
-const env = { pin: { x: 38, z: -297 }, wind: { x: 0, z: 0 } };
+const env = { pin: { x: 50, z: -389 }, wind: { x: 0, z: 0 } };
 const run = (from, s, l) => { const t = performance.now(); const r = simulate(c, from, s, env); const e = r.end;
   const d = Math.hypot(e.x - from.x, e.z - from.z), land = r.path.subarray(Math.floor(r.carryT * 120) * 3);
   console.log(l, 'carry', (Math.hypot(land[0] - from.x, land[2] - from.z) / YD).toFixed(0), 'total', (d / YD).toFixed(1), 'apex', (r.apex - c.height(from.x, from.z)).toFixed(0), 'T', (r.path.length / 3 / 120).toFixed(1), SURFACE_NAME[r.surface], 'end', e.x.toFixed(1), (-e.z).toFixed(1), r.holed ? 'HOLED' : '', r.penalty ? 'PEN' : '', r.events.map((q) => q.type[0]).join(''), (performance.now() - t).toFixed(0) + 'ms'); return r; };

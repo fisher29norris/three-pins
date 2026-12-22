@@ -33,7 +33,7 @@ renderer.shadowMap.autoUpdate = false;
 
 const scene = new THREE.Scene();
 const HORIZON = new THREE.Color('#d9e6d2');
-scene.fog = new THREE.Fog(HORIZON, 170, 780);
+scene.fog = new THREE.Fog(HORIZON, 230, 960);
 const camera = new THREE.PerspectiveCamera(50, 1, 0.08, 1600);
 const uniforms = { time: { value: 0 }, wind: { value: new THREE.Vector2() }, cup: { value: new THREE.Vector4(0, 0, CUP * CUP, 0) }, grid: { value: 0 } };
 
@@ -45,8 +45,11 @@ scene.add(terrain.mesh, buildTrees(course, terrain, uniforms));
 scene.add(new THREE.HemisphereLight(0xcfe6ee, 0x6b7a3c, 1.75));
 const sun = new THREE.DirectionalLight(0xffe7bd, 2.9);
 const SUN = new THREE.Vector3(-0.62, 0.62, -0.34).normalize();
-sun.position.set(20, 0, -165).addScaledVector(SUN, 420); sun.target.position.set(20, 0, -165);
-Object.assign(sun.shadow.camera, { left: -215, right: 215, top: 190, bottom: -190, near: 100, far: 800 });
+{
+  const [x0, x1, d0, d1] = hole.bounds, cx = (x0 + x1) / 2, cz = -(d0 + d1) / 2, w = (d1 - d0) / 2 + 22;
+  sun.position.set(cx, 0, cz).addScaledVector(SUN, 480); sun.target.position.set(cx, 0, cz);
+  Object.assign(sun.shadow.camera, { left: -w, right: w, top: w * 0.86, bottom: -w * 0.86, near: 100, far: 900 });
+}
 sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.35; sun.shadow.radius = 2;
 sun.castShadow = true;
 scene.add(sun, sun.target);
@@ -87,6 +90,7 @@ const fx = buildParticles(); scene.add(fx.mesh);
 const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 20, 14), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x9a9a92 }));
 ballMesh.add(new THREE.Mesh(new THREE.TorusGeometry(BALL_R * 0.99, BALL_R * 0.07, 6, 24), new THREE.MeshLambertMaterial({ color: 0xf0583a, emissive: 0x501708 })));
 scene.add(ballMesh);
+const ballPos = new THREE.Vector3(); // true centre of the ball; the drawn one may be enlarged
 for (const s of [-1, 1]) {
   const m = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 10), new THREE.MeshLambertMaterial({ color: 0xf0583a, emissive: 0x501708 }));
   m.position.set(hole.tee.x + s * 2.1, 0, -hole.tee.d - 0.5); m.position.y = ground(m.position.x, m.position.z) + 0.07; scene.add(m);
@@ -132,13 +136,13 @@ function newHole() {
   uniforms.cup.value.set(pin.x, pin.z, CUP * CUP, 0);
   pinObj.group.position.set(pin.x, ground(pin.x, pin.z), pin.z);
   pinObj.top.rotation.y = Math.atan2(-env.wind.z, env.wind.x);
-  ball = { x: hole.tee.x, z: -hole.tee.d, plug: false }; strokes = 0; log = [];
+  ball = { x: hole.tee.x, z: -hole.tee.d, plug: false }; ballPos.set(ball.x, ground(ball.x, ball.z) + BALL_R, ball.z); strokes = 0; log = [];
   if (query.has('at')) { const q = query.get('at').split(',').map(Number); ball = { x: q[0], z: -q[1], plug: false }; }
   $('windN').textContent = mph; $('wind').classList.toggle('calm', mph < 1);
   placeBall(); hud();
 }
 const surf = () => course.surface(ball.x, ball.z);
-function placeBall() { ballMesh.position.set(ball.x, ground(ball.x, ball.z) + BALL_R, ball.z); ballMesh.visible = true; trail.mesh.visible = false; }
+function placeBall() { ballPos.set(ball.x, ground(ball.x, ball.z) + BALL_R, ball.z); ballMesh.visible = true; trail.mesh.visible = false; }
 function yards(m) { return Math.round(m / YD); }
 function longName() { let d = 0; const q = [[hole.tee.x, hole.tee.d], ...hole.route]; for (let i = 1; i < q.length; i++) d += Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]); return yards(d); }
 function hud() {
@@ -152,18 +156,18 @@ function setupShot(first) {
   dist = Math.hypot(pin.x - ball.x, pin.z - ball.z);
   putt = s === S.GREEN || (s === S.FRINGE && dist < 14);
   let tx = pin.x, tz = pin.z, d = dist;
-  if (!putt && dist > 195) {
+  if (!putt && dist > 245) {
     for (const r of hole.route) { const q = Math.hypot(r[0] - ball.x, -r[1] - ball.z); if (q > 90 && Math.hypot(r[0] - pin.x, -r[1] - pin.z) < dist - 60) { tx = r[0]; tz = -r[1]; d = q; break; } }
   }
   aim = Math.atan2(tx - ball.x, -(tz - ball.z)); aimYaw = aim;
   if (putt) { clubI = PUTTER; putMax = clamp(Math.ceil((dist * 1.7 + 1.2) / FT / 5) * 5, 10, 130) * FT; } else suggest(d, s);
-  look = false; power = 0; $('bLook').classList.remove('sel');
+  look = false; power = 0; $('bLook').classList.remove('sel'); $('bLook').lastElementChild.textContent = putt ? 'Hole' : 'Landing';
   hud(); clubHud(); pose();
   const to = shotPose();
   const peek = !putt && dist > 60;
-  if (peek) { to.fov = 19; to.look.set(tx, ground(tx, tz) + 3, tz); }
+  if (peek) { to.fov = 15; to.look.set(tx, ground(tx, tz) + 3, tz); }
   goto(to, first ? 1.6 : 1.15, () => {
-    if (peek) { tween = { from: clonePose(cur), to: clonePose(cur), t: 0, d: 0.55, done: () => goto(shotPose(), 0.95, ready) }; } else ready();
+    if (peek) { tween = { from: clonePose(cur), to: clonePose(cur), t: 0, d: 0.8, done: () => goto(shotPose(), 0.95, ready) }; } else ready();
   });
   setState('settle');
 }
@@ -178,28 +182,32 @@ function suggest(d, s) {
   const want = d / YD - Math.min(7, d / YD * 0.07);
   clubI = 0;
   for (let i = 0; i < PUTTER - 1; i++) if (carry(i, s) >= want) clubI = i;
-  if (s === S.SAND) clubI = Math.max(clubI, d > 110 ? 5 : 9);
+  if (s === S.SAND) clubI = Math.max(clubI, d > 125 ? 5 : 9);
   if (s !== S.TEE && clubI === 0) clubI = 1;
 }
 const carry = (i, s = surf()) => CLUBS[i].carry * lieEffect(s, i, ball.plug).power;
 function clubHud() {
   const s = surf();
+  // Touch shots stretch the pull, so a 20 yard pitch isn't a twitch of the thumb.
+  const need = dist / (carry(clubI, s) * YD); soft = putt || need > 0.52 ? 1 : clamp(need * 1.9, 0.2, 1);
   $('cName').textContent = CLUBS[clubI].name;
   const lie = ball.plug ? 'Plugged lie' : SURFACE_NAME[s], info = $('cInfo');
   if (putt) { info.textContent = `${lie} · ${Math.round(dist / FT)} ft to hole`; } else {
     const pc = Math.round(lieEffect(s, clubI, ball.plug).power * 100);
-    info.innerHTML = `${Math.round(carry(clubI, s))} yd · <span class="${pc < 100 ? 'bad' : ''}">${lie}${pc < 100 ? ' ' + pc + '%' : ''}</span>`;
+    info.innerHTML = `${soft < 1 ? 'Soft ' : ''}${Math.round(carry(clubI, s) * soft)} yd${soft < 1 && pc === 100 ? '' : ' · '}<span class="${pc < 100 ? 'bad' : ''}">${soft < 1 && pc === 100 ? '' : lie}${pc < 100 ? ' ' + pc + '%' : ''}</span>`;
   }
   $('cPrev').disabled = putt || clubI === 0; $('cNext').disabled = putt || clubI === PUTTER - 1;
-  club.set(putt ? 'putter' : clubI < 3 ? 'wood' : 'iron');
+  const id = CLUBS[clubI].id;
+  if (club.root.visible && club.id !== id) swapTo = id; else { club.set(id, CLUBS[clubI].short); swapTo = null; }
 }
 function pose() { dir.x = Math.sin(aim); dir.z = -Math.cos(aim); $('windArr').style.transform = `rotate(${(((env.ang - aimYaw) * 180) / Math.PI).toFixed(1)}deg)`; }
 
 /* ------------------------------------------------------------------- hints */
 function hint(text, high) { const h = $('hint'); if (text) { h.firstElementChild.textContent = text; h.classList.toggle('high', !!high); } app.classList.toggle('hinting', !!(text && high)); h.classList.toggle('show', !!text); }
-let aimed = false;
+let aimed = false, seenLook = false;
 function hints() {
   if (putt && !(seenHints & 2)) return hint(aimed ? 'Pull down to set the pace, then let go' : 'Streaks run downhill. Drag to aim to the high side');
+  if (!putt && (seenHints & 1) && !(seenHints & 4)) return hint(look ? 'Drag to move the target' : 'Tap Landing to zoom in');
   if (!putt && !(seenHints & 1)) return hint(aimed ? 'Now pull down from the ball for power' : 'Drag sideways to aim');
   hint('');
 }
@@ -237,10 +245,10 @@ canvas.addEventListener('pointermove', (e) => {
     const gain = (putt ? 0.24 : 0.5) * clamp(0.55 + Math.abs(d) * 0.09, 0.55, 1.7);
     aim += (d / W) * 0.45 * gain; ptr.moved = (ptr.moved || 0) + Math.abs(d);
   } else {
-    const p = clamp((e.clientY - ptr.y) / ptr.full, 0, putt ? 1 : 1.1), old = power;
+    const p = clamp((e.clientY - ptr.y) / ptr.full, 0, putt || soft < 1 ? 1 : 1.1) * (putt ? 1 : soft), old = power;
     power = p;
-    if (Math.floor(old * 20) !== Math.floor(p * 20)) sfx.tick();
-    if (!putt && old < 1 && p >= 1) buzz(12);
+    if (Math.floor(old * 20 / soft) !== Math.floor(p * 20 / soft)) sfx.tick();
+    if (!putt && old < 1 && p >= 1 && soft === 1) buzz(12);
     showPower();
   }
 });
@@ -257,13 +265,13 @@ const up = (e) => {
 };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
 document.addEventListener('gesturestart', (e) => e.preventDefault());
-document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', (e) => { if (!e.target.closest('button')) e.preventDefault(); }, { passive: false });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
-function ballScreen() { tmp.copy(ballMesh.position).project(camera); return [(tmp.x * 0.5 + 0.5) * W, (-tmp.y * 0.5 + 0.5) * H]; }
+function ballScreen() { tmp.copy(ballPos).project(camera); return [(tmp.x * 0.5 + 0.5) * W, (-tmp.y * 0.5 + 0.5) * H]; }
 function startPull() {
   if (look) toggleLook();
-  const [bx, by] = ballScreen(), max = putt ? 1 : 1.1;
+  const [bx, by] = ballScreen(), max = putt || soft < 1 ? 1 : 1.1;
   // Fit the full pull between the thumb and the bottom edge, whatever the phone size.
   const track = Math.min(210, (H - by - 60) / max), room = (H - ptr.y - 14) / max;
   ptr.full = Math.max(95, Math.min(track, room));
@@ -272,7 +280,7 @@ function startPull() {
 }
 function showPower() {
   if (putt) meter.setPull(power, `${Math.round((power * putMax) / FT)} ft`, 'on the flat');
-  else meter.setPull(power, `${Math.round(power * carry(clubI))} yd`, power > 1 ? 'Overswing' : `${Math.round(power * 100)}%`);
+  else meter.setPull(power / soft, `${Math.round(power * carry(clubI))} yd`, power > 1 ? 'Overswing' : `${Math.round(power * 100)}%`);
 }
 function makeShot(k) {
   let a = Math.round((aim / TAU) * 65536);
@@ -313,7 +321,7 @@ function impact() {
   const pw = putt ? clamp(i.p / 1500, 0.1, 1) : i.p / 1000;
   sfx.strike({ power: pw, quality, club: putt ? 'putter' : i.c < 3 ? 'wood' : 'iron', surface });
   buzz(quality === 'perfect' ? [18, 40, 30] : quality === 'mishit' ? [8, 20, 8, 20, 8] : putt ? 6 : 16);
-  const p = ballMesh.position, y = p.y - BALL_R;
+  const p = ballPos, y = p.y - BALL_R;
   if (!putt) {
     if (surface === 'sand') fx.burst(p.x, y, p.z, 46, { spread: 1.3, up: 3.4, life: 0.9, size: 0.055, colors: ['#e8cf96', '#d8ba7c', '#f3e0b4'], dx: dir.x * 2.2, dz: dir.z * 2.2, floor: y });
     else if (s !== S.TEE || i.c > 2) fx.burst(p.x, y, p.z, surface === 'rough' ? 24 : 14, { spread: 0.8, up: 2.6, life: 0.7, size: 0.035, colors: ['#6f9b35', '#4d7a2a', '#5e4327'], dx: dir.x * 2.4, dz: dir.z * 2.4, floor: y });
@@ -341,7 +349,7 @@ function onEvent(e) {
 }
 function play(dt) {
   // Near the cup, time stretches a little. Presentation only: the result is fixed.
-  let want = putt || clubI === PUTTER - 1 ? 1 : 1.18;
+  let want = putt || clubI === PUTTER - 1 ? 1 : 1.32;
   const missed = shot.closest < 0.4 || shot.holed, tc = shot.holed ? shot.path.length / 3 * shot.dt - 0.5 : shot.closestT;
   const len = Math.hypot(shot.from.x - pin.x, shot.from.z - pin.z);
   if (missed && len > 1.6 && playT > tc - 0.42 && playT < tc + 0.12) want = 0.42;
@@ -350,8 +358,8 @@ function play(dt) {
   playT += dt * rate;
   const t = Math.min(playT, plan.T);
   while (evI < shot.events.length && shot.events[evI].t <= t) onEvent(shot.events[evI++]);
-  plan.ballAt(t, ballMesh.position);
-  const b = ballMesh.position, sim = course.height(b.x, b.z), off = ground(b.x, b.z) - sim;
+  plan.ballAt(t, ballPos);
+  const b = ballPos, sim = course.height(b.x, b.z), off = ground(b.x, b.z) - sim;
   if (!shot.holed || Math.hypot(b.x - pin.x, b.z - pin.z) > CUP) b.y += off * clamp(1 - (b.y - sim) / 4, 0, 1);
   plan.ballAt(t + 0.02, tmp); plan.ballAt(t, tmp2); tmp.sub(tmp2);
   if (tmp.lengthSq() > 1e-9) { const sp = tmp.length() / 0.02; tmp2.set(tmp.z, 0, -tmp.x).normalize(); ballMesh.rotateOnWorldAxis(tmp2, (sp * dt * rate) / (b.y - sim > 0.2 ? 0.6 : BALL_R)); }
@@ -396,8 +404,8 @@ function startFly() {
   fly = [
     [[g.x + 20, g.y + 13, g.z - 26], [g.x, g.y, g.z]],
     [[g.x + 26, g.y + 17, g.z + 16], [g.x - 4, g.y, g.z + 6]],
-    [[30, 42, -170], [16, 0, -232]],
-    [[4, 27, -55], [12, 2, -190]],
+    [[36, 50, -222], [20, 0, -300]],
+    [[5, 32, -72], [14, 2, -250]],
   ].map(([a, b]) => [new THREE.Vector3(...a), new THREE.Vector3(...b)]);
   const e = shotPoseForTee(); fly.push([e.pos, e.look.clone().sub(e.pos).normalize().multiplyScalar(150).add(e.pos)]);
   flyC = [0, 1].map((k) => new THREE.CatmullRomCurve3(fly.map((f) => f[k]), false, 'centripetal'));
@@ -414,7 +422,7 @@ function step(dt) {
   if (meterLeft > 0 && (meterLeft -= dt) <= 0) meter.hide();
   uniforms.time.value = (uniforms.time.value + dt) % 3600;
   if (state === 'title' || state === 'done') {
-    titleT += dt * 0.05; const g = state === 'done' ? pinObj.group.position : tmp.set(4, 3, -238), r = state === 'done' ? 9 : 46, hh = state === 'done' ? 3 : 5, a = 0.35 + Math.sin(titleT) * 0.4;
+    titleT += dt * 0.05; const g = state === 'done' ? pinObj.group.position : tmp.set(hole.heroTrees[0][0] + 10, 3, 12 - hole.heroTrees[0][1]), r = state === 'done' ? 9 : 46, hh = state === 'done' ? 3 : 5, a = 0.35 + Math.sin(titleT) * 0.4;
     const to = { pos: tmp2.set(g.x + Math.sin(a) * r, g.y + hh, g.z + Math.cos(a) * r), look: new THREE.Vector3(g.x, g.y + (state === 'done' ? -1.5 : 17), g.z) };
     to.pos.y = Math.max(to.pos.y, ground(to.pos.x, to.pos.z) + 1.5);
     const k = state === 'title' && stateT < 0.1 && titleT < 0.02 ? 1 : 1 - Math.exp(-dt * 2); cur.pos.lerp(to.pos, k); cur.look.lerp(to.look, k); cur.fov += (50 - cur.fov) * k;
@@ -453,15 +461,18 @@ function step(dt) {
   if (state === 'swing' && !plan) planCamera();
   if (state === 'swing') { const d = putt ? 0.16 : 0.1; const u = Math.min(1, stateT / d); clubAng = -power * (putt ? 0.42 : 2.1) * (1 - u * u); if (u >= 1) { impact(); } }
   else if (state === 'play') clubAng = lerp(clubAng, putt ? 0.5 : 2.3, Math.min(1, dt * 11));
-  clubShow += ((state === 'aim' && !look) || state === 'timing' || state === 'swing' || (state === 'play' && stateT < 0.22) ? 1 : 0) - clubShow > 0 ? Math.min(1 - clubShow, dt * 6) : -Math.min(clubShow, dt * 6);
+  const wantClub = (state === 'aim' && !look && !swapTo) || state === 'timing' || state === 'swing' || (state === 'play' && stateT < 0.22);
+  clubShow = clamp(clubShow + (wantClub ? 1 : -1) * dt * (swapTo ? 11 : 7), 0, 1);
+  if (swapTo && clubShow === 0) { club.set(swapTo, CLUBS[clubI].short); swapTo = null; }
   club.root.visible = clubShow > 0.02;
+  const showK = clubShow * clubShow * (3 - 2 * clubShow);
   if (club.root.visible) {
     const src = state === 'play' ? shot.from : ball, tilt = putt ? 0.3 : 0.46, a = aim, y = ground(src.x, src.z) + (surf() === S.TEE && clubI < 3 ? 0.035 : 0.012);
-    const kind = putt ? 'putter' : clubI < 3 ? 'wood' : 'iron', bx = club.headX[kind], back = kind === 'wood' ? 0.075 : 0.05;
+    const { bx, back, L } = club.fit;
     club.root.rotation.set(0, -a, tilt, 'YXZ'); club.swing.rotation.x = clubAng;
-    const ox = -Math.sin(tilt) * club.L - bx * Math.cos(tilt), oy = Math.cos(tilt) * club.L - bx * Math.sin(tilt) + 0.03;
-    club.root.position.set(src.x + Math.cos(a) * ox - Math.sin(a) * back, y + oy + (1 - clubShow) * 0.5, src.z + Math.sin(a) * ox + Math.cos(a) * back);
-    club.root.scale.setScalar(Math.max(0.001, 0.4 + 0.6 * clubShow));
+    const ox = -Math.sin(tilt) * L - bx * Math.cos(tilt), oy = Math.cos(tilt) * L - bx * Math.sin(tilt) + 0.03;
+    club.root.position.set(src.x + Math.cos(a) * ox - Math.sin(a) * back, y + oy + (1 - showK) * 0.35, src.z + Math.sin(a) * ox + Math.cos(a) * back);
+    club.root.scale.setScalar(Math.max(0.001, 0.55 + 0.45 * showK));
   }
 
   // Aim marks
@@ -482,12 +493,14 @@ function step(dt) {
     aimView.update(ball.x, ball.z, dir.x, dir.z, Math.max(L, putt ? 0.15 : 2), camera.position, putt, putt ? 0.09 : clamp(L * 0.022, 0.5, 4), ground); landLen = L;
   }
   // Keep ball and flag readable at any distance.
-  const px = H / (2 * Math.tan((camera.fov * Math.PI) / 360)), bd = camera.position.distanceTo(ballMesh.position);
-  const inHole = shot && shot.holed && state !== 'aim' && Math.hypot(ballMesh.position.x - pin.x, ballMesh.position.z - pin.z) < 0.2;
+  const px = H / (2 * Math.tan((camera.fov * Math.PI) / 360)), bd = camera.position.distanceTo(ballPos);
+  const inHole = shot && shot.holed && state !== 'aim' && Math.hypot(ballPos.x - pin.x, ballPos.z - pin.z) < 0.2;
   const bs = inHole ? 1 : Math.max(1, (4.6 * bd) / px / BALL_R); ballMesh.scale.setScalar(bs);
-  const gy = ground(ballMesh.position.x, ballMesh.position.z), alt = Math.max(0, ballMesh.position.y - gy - BALL_R);
-  if (!inHole && state !== 'play' && state !== 'rest') ballMesh.position.y = gy + BALL_R * bs;
-  ballShadow.visible = ballMesh.visible && !(inHole && ballMesh.position.y < gy); ballShadow.position.set(ballMesh.position.x - SUN.x * alt * 0.6, 0, ballMesh.position.z - SUN.z * alt * 0.6);
+  const gy = ground(ballPos.x, ballPos.z), alt = Math.max(0, ballPos.y - gy - BALL_R);
+  // An enlarged ball is lifted by the extra radius, so it always sits on the turf, never in it.
+  if (state !== 'play' && state !== 'rest' && state !== 'done') ballPos.y = gy + BALL_R;
+  ballMesh.position.copy(ballPos); if (!inHole) ballMesh.position.y = Math.max(ballPos.y + BALL_R * (bs - 1), gy + BALL_R * bs);
+  ballShadow.visible = ballMesh.visible && !(inHole && ballPos.y < gy); ballShadow.position.set(ballPos.x - SUN.x * alt * 0.6, 0, ballPos.z - SUN.z * alt * 0.6);
   ballShadow.position.y = ground(ballShadow.position.x, ballShadow.position.z) + 0.006 + bd * 0.0006;
   ballShadow.scale.setScalar(BALL_R * 3.4 * bs * (1 + Math.min(alt, 30) * 0.05)); ballShadow.material.opacity = 1 / (1 + alt * 0.05);
   const pd = camera.position.distanceTo(pinObj.group.position); pinObj.top.scale.setScalar(clamp((34 * pd) / px / 2.3, 1, 7) * 1);
@@ -496,9 +509,9 @@ function step(dt) {
   pinShow += ((hidePin ? 0 : 1) - pinShow) * Math.min(1, dt * 5); pinObj.top.visible = pinShow > 0.03; pinObj.top.position.y = (1 - pinShow) * 1.6; pinObj.top.scale.multiplyScalar(0.3 + 0.7 * pinShow);
   labels(showAim);
 }
-let meterLeft = 0, landLen = 0, lookOut = 0;
-const reach = () => (putt ? dist : carry(clubI) * YD);
-function toggleLook() { look = !look; lookOut = 0.8; $('bLook').classList.toggle('sel', look); }
+let soft = 1, swapTo = null, meterLeft = 0, landLen = 0, lookOut = 0;
+const reach = () => (putt ? dist : carry(clubI) * soft * YD);
+function toggleLook() { look = !look; lookOut = 0.8; $('bLook').classList.toggle('sel', look); $('bLook').lastElementChild.textContent = look ? 'Back' : putt ? 'Hole' : 'Landing'; if (look) seenLook = true; else if (seenLook && !putt) taught(4); hints(); }
 
 let lastLab = '';
 function place(el, x, y, z, show, dy = 0) {
@@ -519,7 +532,7 @@ function labels(on) {
     $('landLab').firstElementChild.textContent = putt ? `${Math.round(landLen / FT)} ft` : `${yards(landLen)} yd`;
   }
   const a = place($('pinLab'), p.x, putt ? p.y + 0.05 : p.y + 2.3 * sc, p.z, on, putt ? -26 : 0);
-  const lx = ball.x + dir.x * landLen, lz = ball.z + dir.z * landLen, b = place($('landLab'), lx, ground(lx, lz), lz, on && !putt, look ? 34 : 13);
+  const lx = ball.x + dir.x * landLen, lz = ball.z + dir.z * landLen, b = place($('landLab'), lx, ground(lx, lz), lz, on && !putt, look ? 62 : 13);
   if (a) { if (b && Math.abs(a[0] - b[0]) < a[2] + b[2] + 4) b[1] = Math.max(b[1], a[1] + 12); $('pinLab').style.transform = `translate(${a[0]}px,${a[1] - 9}px) translate(-50%,-100%)`; }
   if (b) $('landLab').style.transform = `translate(${b[0]}px,${b[1]}px) translate(-50%,0)`;
 }
@@ -552,7 +565,7 @@ newHole(); resize(); setState('title'); step(0.001);
 if (!manual) { renderer.compile(scene, camera); requestAnimationFrame((t) => { last = t; loop(t); }); }
 window.__tp = {
   step(dt, draw) { step(dt); if (draw) renderer.render(scene, camera); }, THREE, renderer, course,
-  get s() { return { state, ball, pin, strokes, aim, clubI, putt, dist, power, shot, putMax, playT, T: plan && plan.T, scale, cam: cur.pos.toArray(), look: cur.look.toArray(), info: renderer.info.render }; },
+  scene, get s() { return { state, clubShow, drawn: club.id, clubY: club.root.position.y, ballY: ballMesh.position.y, ballR: BALL_R * ballMesh.scale.x, gy: ground(ballPos.x, ballPos.z), ball, pin, strokes, aim, clubI, putt, dist, power, shot, putMax, playT, T: plan && plan.T, scale, cam: cur.pos.toArray(), look: cur.look.toArray(), info: renderer.info.render }; },
   needle: () => (timing ? needleAt(now) : null),
   shoot(s) { aim = (s.a / 65536) * TAU; clubI = s.c; power = putt ? s.p / 100 / putMax : s.p / 1000; pendingShot = s; hint(''); setState('swing'); prepare(); },
 };

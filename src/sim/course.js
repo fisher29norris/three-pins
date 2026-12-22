@@ -37,6 +37,13 @@ export function buildCourse(def) {
     }
     return best;
   }
+  // The gap between tee and fairway, so the framing hills never rise in front of a drive.
+  function lead(x, d) {
+    const a = def.fairway[0], ex = a[0] - def.tee.x, ed = a[1] - def.tee.d;
+    const t = clamp(((x - def.tee.x) * ex + (d - def.tee.d) * ed) / (ex * ex + ed * ed), 0, 1);
+    const qx = x - def.tee.x - ex * t, qd = d - def.tee.d - ed * t;
+    return Math.sqrt(qx * qx + qd * qd) - 12;
+  }
   const sdFair = (x, d) => path(x, d) + 1.6 * noise(x / 14, d / 14, 5);
   const sdGreen = (x, d) => blob(def.green, x, d);
   const sdWater = (x, d) => {
@@ -61,7 +68,7 @@ export function buildCourse(def) {
 
   function height(x, z) {
     const d = -z;
-    const sf = path(x, d);
+    const sf = Math.min(path(x, d), lead(x, d));
     let h = def.ground(x, d);
     h += noise(x / 46, d / 46, def.seed) * 1.7;
     h += noise(x / 17, d / 17, def.seed + 1) * 0.55 * sstep(-14, 8, sf);
@@ -120,7 +127,7 @@ export function buildCourse(def) {
     if (f < 13 || sdGreen(x, d) < 14 || sdWater(x, d) < 8 || sdTee(x, d) < 13 || sdSand(x, d) < 6) continue;
     if (keep > sstep(6, 34, f) + 0.12) continue;
     // Keep the view from the tee and the opening shot clear.
-    if (d < 70 && Math.abs(x - d * 0.1) < 22) continue;
+    if (d < 95 && Math.abs(x - d * 0.08) < 24) continue;
     let ok = true;
     for (const t of trees) {
       const a = t.x - x, b = t.z + d;

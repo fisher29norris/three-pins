@@ -29,7 +29,7 @@ function round(sk, stats) {
   while (n < 8) {
     const s = c.surface(b.x, b.z), dist = Math.hypot(pin.x - b.x, pin.z - b.z), putt = s === S.GREEN || (s === S.FRINGE && dist < 14);
     let tx = pin.x, tz = pin.z, d = dist, i, shot;
-    if (!putt && dist > 195) { tx = hole.route[0][0]; tz = -hole.route[0][1]; const q = Math.hypot(tx - b.x, tz - b.z); if (q > 90) d = q; else { tx = pin.x; tz = pin.z; } }
+    if (!putt && dist > 245) { tx = hole.route[0][0]; tz = -hole.route[0][1]; const q = Math.hypot(tx - b.x, tz - b.z); if (q > 90) d = q; else { tx = pin.x; tz = pin.z; } }
     let aim = Math.atan2(tx - b.x, -(tz - b.z));
     if (putt) {
       // Good readers find the break; everyone misjudges pace and line a bit.
@@ -39,7 +39,7 @@ function round(sk, stats) {
     } else {
       const want = d / YD; i = 0;
       if (d < 26 && s !== S.SAND) i = PUTTER - 1; else for (let q = 0; q < PUTTER - 1; q++) if (CLUBS[q].carry * lieEffect(s, q, b.plug).power >= want - 6) i = q;
-      if (s === S.SAND) i = Math.max(i, d > 110 ? 5 : 9); if (s !== S.TEE && i === 0) i = 1;
+      if (s === S.SAND) i = Math.max(i, d > 125 ? 5 : 9); if (s !== S.TEE && i === 0) i = 1;
       const full = CLUBS[i].carry * lieEffect(s, i, b.plug).power, frac = i === PUTTER - 1 ? .55 : .94;
       const pw = Math.min(1, want * frac / full) * (1 + gauss() * sk.pow);
       shot = { c: i, a: Math.round((aim + gauss() * sk.aim) / TAU * 65536), p: Math.round(Math.max(.05, Math.min(1.1, pw)) * 1000), k: Math.round(Math.max(-1, Math.min(1, gauss() * sk.ms / 1000 * 2.25)) * 1000) };
@@ -48,7 +48,7 @@ function round(sk, stats) {
     const r = simulate(c, b, shot, env); r.input = shot; n++; stats.ev[r.penalty ? 'penalty' : 'ok'] = (stats.ev[r.penalty ? 'penalty' : 'ok'] || 0) + 1;
     if (r.events.some((e) => e.type === 'lip')) stats.lips++; if (r.events.some((e) => e.type === 'pin')) stats.pin++;
     if (stats.cam && cam.n < 700) checkCam(r, b, [Math.sin(shot.a / 65536 * TAU), -Math.cos(shot.a / 65536 * TAU)], putt, dist, pin);
-    time += r.path.length / 360 / (putt ? 1 : 1.18) + 3.2;
+    time += r.path.length / 360 / (putt ? 1 : 1.32) + 3.2;
     if (r.holed) break; n += r.penalty; b = r.end; if (n >= 8) n = 8;
   }
   stats.score.push(n); stats.putts += putts; stats.time += time;

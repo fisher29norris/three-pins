@@ -37,7 +37,7 @@ export function buildTerrain(course, uniforms) {
 
   // Distance to each surface edge, stored in a small texture. The shader turns this
   // into crisp edges at any zoom.
-  const mw = 192, mh = 384;
+  const mw = 232, mh = 448;
   const data = new Uint8Array(mw * mh * 4);
   const enc = (v) => Math.max(0, Math.min(255, Math.round((v / 6) * 127.5 + 127.5)));
   for (let j = 0, k = 0; j < mh; j++) for (let i = 0; i < mw; i++) {
