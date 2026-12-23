@@ -11,7 +11,7 @@
 // GitHub Pages lets phones keep an old page for ten minutes, and an open tab for days.
 // So the page asks which version is newest, and swaps itself for it when no shot is in progress.
 (function () {
-  var mine = '12', busy = false;
+  var mine = '13', busy = false;
   function calm(back) { var a = document.getElementById('app'); return !a || /^(load|title|sorry|invite|board|list|oops)$/.test(a.dataset.state) || (back && a.dataset.state === 'done'); }
   window.__checkUpdate = function (back) {
     if (busy || !window.fetch) return; busy = true;
@@ -33,13 +33,14 @@
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <script type="module" crossorigin src="./assets/index-CrOQd7vf.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CkCebbUG.css">
+  <script type="module" crossorigin src="./assets/index-C5hWaNdZ.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CB7j4zqk.css">
 </head>
 <body>
 <div id="app" data-state="load">
   <canvas id="gl" aria-label="Golf course"></canvas>
-  <svg id="swing" aria-hidden="true"></svg>
+  <div id="swing" aria-hidden="true"></div>
+  <div id="veil" aria-hidden="true"></div>
   <div id="tags"></div>
   <div id="labels"><div id="pinLab" class="lab"><b></b><i></i></div><div id="landLab" class="lab"><b></b><i></i></div></div>
   <header id="top">
@@ -67,7 +68,7 @@
       <button id="bResume" class="cta" hidden></button>
       <button id="bPlay" class="cta">Play 3 holes</button>
       <div class="pair"><button id="bPass" class="alt">Pass and play</button><button id="bFree" class="alt">Practice</button></div>
-      <div class="foot"><button id="bList" class="link" hidden>Your challenges</button><small id="ver">Version 12</small></div>
+      <div class="foot"><button id="bList" class="link" hidden>Your challenges</button><small id="ver">Version 13</small></div>
     </div>
   </section>
   <section id="done" class="screen">
@@ -102,7 +103,7 @@
   <section id="menu" class="screen"><div class="sheet">
     <div class="mhead"><h2>Settings</h2><button id="mClose" class="round" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <button id="mSound" class="row" role="switch"><span>Sound</span><i class="sw"></i></button>
-    <div class="row col"><span>Graphics</span><div id="mGfx" class="seg"><button data-q="auto">Auto</button><button data-q="low">Low</button><button data-q="medium">Med</button><button data-q="high">High</button></div><small id="mGfxNote"></small></div>
+    <div class="row col"><span>Graphics</span><div id="mGfx" class="seg"><button data-q="auto">Auto</button><button data-q="low">Low</button><button data-q="medium">Med</button><button data-q="high">High</button></div><small id="mGfxNote"></small><small id="mPace"></small></div>
     <button id="mName" class="row"><span>Your name and color</span><svg viewBox="0 0 24 24"><path d="M9.500 5.500L16 12l-6.500 6.500"/></svg></button>
     <button id="mHints" class="row"><span>Show the tips again</span><svg viewBox="0 0 24 24"><path d="M9.500 5.500L16 12l-6.500 6.500"/></svg></button>
     <button id="mRestart" class="row"><span>Restart this hole</span><svg viewBox="0 0 24 24"><path d="M9.500 5.500L16 12l-6.500 6.500"/></svg></button>
