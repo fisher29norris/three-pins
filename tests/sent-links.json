@@ -222,5 +222,54 @@
     ]
    ]
   ]
+ },
+ {
+  "made": "format 1, rules 1",
+  "link": "EQAH1CgGBImUsk0DAAAfUgEk-ANTYW1VWgP7Y-iLlQZs3CItpJJj2a_CQL6BAlKMJB4FtCRmvOxhoS9shIgiqD9qvofuMrtPodDL9YvnkHbXeZd2rLmDyAAA-rQJJ8Eqk0tjK8qrUCAk30Sup15m5RHdPYgSbY8yA4QIFMRhOLBGCTux92PmC0tk7gExggJx9C9BfSl9ERqr5Vs0AG5xRQnI91whxJNa7gCsAAB9bAST4QkpvVloD_9vobLUFYt5m6aOoIqWwYeC4oQKajBlmCpcpqSpkqUHxgy6Gkxc-0RAJWoP-U-hqQxQW-iQVyfsdR_VsiYji6wzoHbpGLoz",
+  "key": "EQAH1CgGBImUsk0A",
+  "ends": [
+   [
+    [
+     -8,
+     -381
+    ],
+    [
+     7,
+     -160
+    ],
+    [
+     55,
+     -481
+    ]
+   ],
+   [
+    [
+     -8,
+     -381
+    ],
+    [
+     7,
+     -160
+    ],
+    [
+     55,
+     -481
+    ]
+   ],
+   [
+    [
+     -8,
+     -381
+    ],
+    [
+     7,
+     -160
+    ],
+    [
+     55,
+     -481
+    ]
+   ]
+  ]
  }
 ]

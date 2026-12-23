@@ -1,7 +1,7 @@
 // Plays a whole hole and pictures every shot: over the ball, in the air, landing. walk.mjs <holes> [WxH]. Output shots/w<hole>-<n>.jpg
 import { open } from './play.mjs';
 const size = (process.argv[3] || '390x844').split('x').map(Number);
-await Promise.all((process.argv[2] || '0,1,2,3,4,5,6,7,8').split(',').map(async (h) => {
+await Promise.all((process.argv[2] || '0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17').split(',').map(async (h) => {
   const g = await open({ params: `manual&seed=${process.env.SEED || 9}&hole=${h}`, size, dpr: +process.env.DPR || 1 }), { page, run, until, snap } = g; await page.evaluate((h) => { localStorage.setItem('tp.taught', 31); __tp.flow.G.free(+h); }, h);
   let n = 0; const pic = () => snap(`w${h}-${String(n++).padStart(2, '0')}`);
   for (let i = 0; i < 6; i++) {

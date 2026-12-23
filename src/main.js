@@ -524,7 +524,7 @@ function onEvent(e) {
     }
   } else if (e.type === 'splash') {
     sfx.splash(e.v); buzz(20); world.water.splash(e.x, e.z, uniforms.time.value);
-    fx.burst(e.x, hole.waterLevel, e.z, 60, { kind: 3, spread: 1.5, up: 6.2, life: 1.1, size: 0.11, colors: ['#ffffff', '#d8eef2', '#aed3da'], floor: hole.waterLevel - 0.3 }); fx.burst(e.x, hole.waterLevel, e.z, 26, { ring: 0.35, spread: 2.6, up: 2.6, life: 0.8, size: 0.09, colors: ['#ffffff', '#cfeaf0'], floor: hole.waterLevel - 0.3 }); fx.burst(e.x, hole.waterLevel + 0.4, e.z, 6, { kind: 1, spread: 0.5, up: 1.2, life: 0.9, size: 0.9, grow: 1, colors: ['#eef8fa'], g: 1, drag: 1.5 }); ballMesh.visible = false;
+    const wet = themeOf(hole).water.splash; fx.burst(e.x, hole.waterLevel, e.z, 60, { kind: 3, spread: 1.5, up: 6.2, life: 1.1, size: 0.11, colors: wet, floor: hole.waterLevel - 0.3 }); fx.burst(e.x, hole.waterLevel, e.z, 26, { ring: 0.35, spread: 2.6, up: 2.6, life: 0.8, size: 0.09, colors: wet, floor: hole.waterLevel - 0.3 }); fx.burst(e.x, hole.waterLevel + 0.4, e.z, 6, { kind: 1, spread: 0.5, up: 1.2, life: 0.9, size: 0.9, grow: 1, colors: [wet[0]], g: 1, drag: 1.5 }); ballMesh.visible = false;
   } else if (e.type === 'leaves') { sfx.leaves(); fx.burst(e.x, e.y, e.z, 26, { kind: 2, spread: 1.7, up: 1, life: 1.9, size: 0.24, colors: ['#7aa83c', '#4d7f33', '#a9b645'], g: 2.4, drag: 1.6 }); } else if (e.type === 'trunk') sfx.trunk();
   else if (e.type === 'pin') { sfx.pin(); buzz(25); shake = 0.6; } else if (e.type === 'cup') { sfx.cup(e.v); buzz([12, 40, 12]); } else if (e.type === 'lip') { sfx.lip(); buzz(15); }
 }
@@ -586,7 +586,7 @@ function finish() {
   if (strokes >= max) { strokes = max; toast('Pick it up', `${max} is the most you can score here`, '', 2100); setState('rest'); return; }
   const s = surf(), left = Math.hypot(pin.x - ball.x, pin.z - ball.z);
   const far = left < 30 ? `${Math.max(1, Math.round(left / FT))} ft to go` : `${yards(left)} yd to go`;
-  if (shot.penalty) toast(shot.events.some((e) => e.type === 'splash') ? 'In the water' : 'Out of bounds', 'One extra shot. Drop on dry land', 'bad', 1900);
+  if (shot.penalty) toast(shot.events.some((e) => e.type === 'splash') ? themeOf(hole).water.say : 'Out of bounds', 'One extra shot. Drop on dry land', 'bad', 1900);
   else if (shot.putt) { if (shot.events.some((e) => e.type === 'lip')) toast('Lipped out', far, 'bad', 1300); else toast(far, '', '', 1100); } else toast(shot.plug || ball.plug ? 'Plugged' : SURFACE_NAME[s], `${yards(Math.hypot(ball.x - before.x, ball.z - before.z))} yd · ${far}`, '', 1500);
   setState('rest');
 }

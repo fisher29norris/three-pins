@@ -8,7 +8,10 @@ import snowline from './snowline.js';
 import stormkeep from './stormkeep.js';
 import northernLight from './northern-light.js';
 import sunkenTemple from './sunken-temple.js';
+import emberCrater from './ember-crater.js';
+import millwater from './millwater.js';
+import giantsHollow from './giants-hollow.js';
 
-export const HOLES = [oldOak, lanternIsland, redleafRiver, saltWind, copperCanyon, snowline, stormkeep, northernLight, sunkenTemple];
+export const HOLES = [oldOak, lanternIsland, redleafRiver, saltWind, copperCanyon, snowline, stormkeep, northernLight, sunkenTemple, emberCrater, millwater, giantsHollow];
 /** A round is one of each: an opener, a par 3 and a par 5. */
 export const roleOf = (def) => def.role || 'open';

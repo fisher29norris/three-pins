@@ -27,13 +27,37 @@ export function buildWater(course, terrain, uniforms) {
       transparent: true, fog: true,
       uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), U, terrain.shared, SKY_UNIFORMS, waterColors, { uT: uniforms.time, uWind: uniforms.wind }),
       vertexShader: `varying vec3 w; varying vec3 vFogV; void main(){ vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; vec4 mvPosition = viewMatrix * p; vFogV = mvPosition.xyz; gl_Position = projectionMatrix * mvPosition; }`,
-      fragmentShader: `varying vec3 w; uniform float uT; uniform vec2 uWind; uniform sampler2D uRip; uniform sampler2D uGeo; uniform vec4 uB; uniform samplerCube uCube; uniform float uCubeOn; uniform vec3 uCubeAt; uniform vec4 uRing; uniform vec3 uDeep; uniform vec3 uShallow; uniform float uFoam; uniform float uShine;
+      fragmentShader: `varying vec3 w; uniform float uT; uniform vec2 uWind; uniform sampler2D uRip; uniform sampler2D uGeo; uniform vec4 uB; uniform samplerCube uCube; uniform float uCubeOn; uniform vec3 uCubeAt; uniform vec4 uRing; uniform vec3 uDeep; uniform vec3 uShallow; uniform float uFoam; uniform float uShine; uniform float uKind;
+        float h1(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+        float n1(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
         ${SKY_GLSL}
         #include <fog_pars_fragment>
+        float rd0(vec2 a, vec2 b){ return distance(a, b); }
         void main(){
           vec3 e = cameraPosition - w; float d = length(e); vec3 v = e / d;
           vec2 q = vec2(w.x, -w.z); float depth = w.y - texture2D(uGeo, (q - uB.xy) / uB.zw).r;
           if (depth < -.03) discard;
+          if (uKind > .5) {
+            vec3 c; float al = 1.;
+            if (uKind < 1.5) {
+              // Lava: dark plates drifting apart, bright in the cracks and hottest along the shore.
+              vec2 p = w.xz * .16 + vec2(uT * .02, uT * .013) + 90.; p += (n1(p * .7) - .5) * 1.6; float far = smoothstep(40., 260., d);
+              float a1 = abs(n1(p) - .5), a2 = abs(n1(p * 2.7 + 7.) - .5), crack = min(a1 * 1.5, a2 * 2.1 + .05), beat = .8 + .2 * sin(uT * .9 + p.x * 2.);
+              float hot = 1. - smoothstep(.015, .17, crack); hot = mix(hot, .34 + .3 * n1(p * .4), far); hot = max(hot, 1. - smoothstep(.05, .75, depth)); hot = max(hot, exp(-abs(rd0(w.xz, uRing.xy) - 1.5) * .8) * exp(-max(0., uT - uRing.z) * .7) * step(0., uT - uRing.z));
+              c = mix(uDeep * (.5 + n1(p * 6.)), mix(uShallow, vec3(2.6, 1.5, .4), hot * hot * .55), smoothstep(.12, .7, hot)) * mix(1., beat, hot);
+            } else {
+              // A sea of cloud: slow, soft billows lit from the side.
+              vec2 p = w.xz * .021 + vec2(uT * .006, 0.) + 60.; float a1 = n1(p) * .55 + n1(p * 2.3 + 5.) * .3 + n1(p * 5.1) * .15, a2 = n1(p + uSunD.xz * .35) * .55 + n1(p * 2.3 + 5. + uSunD.xz * .4) * .3 + n1(p * 5.1) * .15;
+              c = mix(uDeep, uShallow, clamp(.45 + (a1 - a2) * 2.4 + (a1 - .5) * .9, 0., 1.)); float to = max(dot(normalize(vec3(-v.x, 0., -v.z)), normalize(vec3(uSunD.x, 0., uSunD.z))), 0.); c = mix(c, uGlow, to * to * to * .35 * smoothstep(60., 500., d));
+              al = smoothstep(-.03, 1.1, depth + (a1 - .5) * .8);
+            }
+            gl_FragColor = vec4(c, al); vec3 clear = c;
+            #include <fog_fragment>
+            gl_FragColor.rgb = mix(clear, gl_FragColor.rgb, .55);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+            return;
+          }
           float wd = length(uWind); vec2 dir = uWind * .035 + .012;
           vec2 a = texture2D(uRip, w.xz * .085 - dir * uT).rg - .5, b = texture2D(uRip, w.zx * vec2(.21, -.21) + dir.yx * uT * 1.7 + .3).rg - .5, c = texture2D(uRip, w.xz * .021 - dir * uT * .2).rg - .5;
           float amp = (.05 + .022 * min(wd, 6.)) / (1. + d * .008) * (.45 + 1.4 * smoothstep(-.12, .2, c.x));

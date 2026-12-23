@@ -7,7 +7,7 @@ import { PLAYER } from './ui/colors.js';
 import { table, askName, askPlayers, el } from './ui/screens.js';
 import { drawPicture } from './ui/picture.js';
 
-const SAY = { stormkeep: 'Thread the pot bunkers, then clear the burn', 'northern-light': 'A thin green beside black water', 'sunken-temple': 'Water twice, or island to island', 'old-oak': 'Past the oak or over the pond', 'lantern-island': 'All carry, one small island', 'redleaf-river': 'The long way round, or jump the river', 'salt-wind': 'Hug the shore for a short approach', 'copper-canyon': 'A hundred feet straight down', snowline: 'Cut off as much lake as you dare' };
+const SAY = { 'ember-crater': 'A shallow shelf in a lake of lava', millwater: 'Pick a side of the canal', 'giants-hollow': 'Round the giants, or straight between them', stormkeep: 'Thread the pot bunkers, then clear the burn', 'northern-light': 'A thin green beside black water', 'sunken-temple': 'Water twice, or island to island', 'old-oak': 'Past the oak or over the pond', 'lantern-island': 'All carry, one small island', 'redleaf-river': 'The long way round, or jump the river', 'salt-wind': 'Hug the shore for a short approach', 'copper-canyon': 'A hundred feet straight down', snowline: 'Cut off as much lake as you dare' };
 const $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname;
 const list = (n) => (n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1]);
 

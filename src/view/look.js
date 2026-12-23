@@ -18,7 +18,7 @@ export const turfColors = { value: TURF.map(() => new THREE.Vector3()) };
 export const TURF_DEFS = 'uniform vec3 uTurf[15]; uniform vec4 uLand;\n' + TURF.map((n, i) => `#define ${n} uTurf[${i}]`).join('\n') + '\n';
 /** Steepness where rock starts, how much of it shows, height of the shore band, height of the snow line. blades: length of the rough. */
 export const landShape = { uLand: { value: live(new THREE.Vector4()) }, uBlade: { value: 1 }, uStrata: { value: 0 } };
-export const waterColors = { uDeep: { value: color() }, uShallow: { value: color() }, uShine: { value: 1 }, uFoam: { value: 0.3 } };
+export const waterColors = { uDeep: { value: color() }, uShallow: { value: color() }, uShine: { value: 1 }, uFoam: { value: 0.3 }, uKind: { value: 0 } };
 export const SKY_UNIFORMS = { uSunD: { value: MOOD.sun }, uHorizon: { value: MOOD.horizon }, uGlow: { value: MOOD.glow }, uMid: { value: MOOD.mid }, uTop: { value: MOOD.top }, uHalo: { value: MOOD.halo }, uCloudLo: { value: MOOD.cloudLo }, uCloudHi: { value: MOOD.cloudHi }, uCloudSun: { value: MOOD.cloudSun }, uWisp: { value: MOOD.wisp }, uSky: { value: MOOD.sky } };
 const AIR = { uSunD: { value: MOOD.sun }, uGlow: { value: MOOD.glow }, uAir: { value: MOOD.air } };
 
@@ -27,7 +27,7 @@ export function setMood(t) {
   for (const k of ['horizon', 'glow', 'mid', 'top', 'halo', 'cloudLo', 'cloudHi', 'cloudSun', 'wisp']) MOOD[k].setRGB(...t[k]);
   MOOD.air.set(t.mist, t.mistTop, 0); MOOD.sky.set(t.clouds, t.stars, t.disc, t.aurora);
   landShape.uLand.value.set(...t.land); landShape.uBlade.value = t.blades; landShape.uStrata.value = t.strata;
-  TURF.forEach((n, i) => turfColors.value[i].set(...t.turf[n])); waterColors.uDeep.value.setRGB(...t.water.deep); waterColors.uShallow.value.setRGB(...t.water.shallow); waterColors.uFoam.value = t.water.foam; waterColors.uShine.value = t.water.shine;
+  TURF.forEach((n, i) => turfColors.value[i].set(...t.turf[n])); waterColors.uDeep.value.setRGB(...t.water.deep); waterColors.uShallow.value.setRGB(...t.water.shallow); waterColors.uFoam.value = t.water.foam; waterColors.uShine.value = t.water.shine; waterColors.uKind.value = t.water.kind;
 }
 
 /** Rewrites three.js's fog and tone curve so every material shares the same air. */

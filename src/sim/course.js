@@ -62,7 +62,7 @@ export function buildCourse(def) {
   const sdGreen = (x, d) => blob(def.green, x, d);
   const sdWater = (x, d) => {
     let v = 1e9;
-    for (const w of def.water) v = Math.min(v, w.path ? strip(w.path, x, d) + 2.2 * noise(x / 17, d / 17, 23) : blob(w, x, d));
+    for (const w of def.water) v = Math.min(v, w.path ? strip(w.path, x, d) + (w.straight ? 0.25 : 2.2) * noise(x / 17, d / 17, 23) : blob(w, x, d));
     return v;
   };
   const sdSand = (x, d) => {
