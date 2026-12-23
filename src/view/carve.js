@@ -66,7 +66,7 @@ export function mountains(cx, cd, tops, kind) {
 
 /** Cut stone laid in courses, with moss or lichen. The shape's uv is in metres. */
 export function blockMat(kind) {
-  const m = new THREE.MeshLambertMaterial(), C = kind === 'castle' ? ['.17, .165, .16', '.36, .34, .3', '.24, .25, .13', '.8', '1.7'] : ['.24, .22, .16', '.5, .45, .33', '.07, .15, .035', '1.1', '2.1'];
+  const m = new THREE.MeshLambertMaterial(), C = kind === 'villa' ? ['.42, .31, .19', '.72, .56, .36', '.36, .3, .13', '.42', '.85'] : kind === 'castle' ? ['.17, .165, .16', '.36, .34, .3', '.24, .25, .13', '.8', '1.7'] : ['.24, .22, .16', '.5, .45, .33', '.07, .15, .035', '1.1', '2.1'];
   m.customProgramCacheKey = () => 'block-' + kind;
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP; varying vec3 vNw; varying vec2 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vNw = normal; vB = uv;');

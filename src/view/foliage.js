@@ -113,7 +113,8 @@ function treeGeo(kind, k, rich, paint) {
   if (kind === 'round' || kind === 'juniper') {
     limb(k.trunkR * 1.25, k.trunkR * 0.6, k.canY - 1); limb(k.trunkR * 0.5, k.trunkR * 0.25, 2.6, 0, 0, 0.3, 0.6, k.canY - k.canH - 0.6); limb(k.trunkR * 0.5, k.trunkR * 0.25, 2.6, 0, 0, -0.4, -0.55, k.canY - k.canH - 0.9);
     for (const [x, y, z, s] of [[0, 0.05, 0, 0.78], [0.46, -0.2, 0.2, 0.52], [-0.42, -0.1, -0.32, 0.55], [0.05, 0.42, -0.1, 0.55], [-0.2, -0.25, 0.46, 0.5]]) blobs.push([x * k.canR, k.canY + y * k.canH, z * k.canR, k.canR * s, k.canH / k.canR]);
-  } else if (kind === 'oak') {
+  } else if (kind === 'cypress') limb(k.trunkR * 1.2, k.trunkR * 0.7, 2.4);
+  else if (kind === 'oak') {
     limb(k.trunkR * 1.7, k.trunkR * 1.05, 1.6); limb(k.trunkR * 1.1, k.trunkR * 0.8, 4.4, 0, 0, 0, 0, 1.4);
     for (let i = 0; i < 7; i++) { const a = i * 0.9; limb(0.55, 0.2, 7.4, 0, 0, Math.sin(a) * 0.95, Math.cos(a) * 0.95, 4.3 + (i % 3) * 0.45); }
     for (let i = 0; i < 16; i++) { const a = i * 2.4, q = Math.sqrt((i + 0.4) / 16), y = (1 - q * q) * 0.5 - 0.1 + (R() - 0.5) * 0.3; blobs.push([Math.cos(a) * q * k.canR * 0.7, k.canY + y * k.canH, Math.sin(a) * q * k.canR * 0.7, k.canR * (0.29 + R() * 0.08), 0.7]); }
@@ -122,9 +123,10 @@ function treeGeo(kind, k, rich, paint) {
     // Clumps of foliage round the top of the trunk, broad below and narrow above.
     blobs.length = 0; const n = kind === 'elder' ? 26 : rich ? 9 : 5; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, a = i * 2.4 + 1, q = (1 - t * 0.75) * (0.42 + R() * 0.24); blobs.push([Math.cos(a) * q * k.canR, lo + (hi - lo) * (0.12 + t * 0.78), Math.sin(a) * q * k.canR, k.canR * (kind === 'elder' ? 0.34 : 0.5) * (1.08 - t * 0.4), 0.7]); }
   }
+  if (kind === 'cypress') { blobs.length = 0; const n = rich ? 6 : 5; for (let i = 0; i < n; i++) { const t = i / (n - 1); blobs.push([Math.sin(i * 2.4) * 0.08, lo + (hi - lo) * (0.13 + t * 0.74), Math.cos(i * 2.4) * 0.08, k.canR * (0.72 + 0.28 * Math.sin(t * 2.6 + 0.5)) * (1 - t * 0.42) * (rich ? 1 : 1.25), 1.55]); } }
   const oak = kind === 'oak' || kind === 'elder';
   blobs.forEach((q, i) => b.solid(lump(q[3] * (rich ? 0.84 : 0.95), q[4], 40 + i, rich && kind !== 'giant' ? 1 : 0).translate(q[0], q[1], q[2]), coreLo, coreHi, lo, hi, 1, mid));
-  const per = oak ? 34 : kind === 'giant' ? (rich ? 14 : 8) : rich ? 24 : 10, size = oak ? 0.66 : rich ? 0.64 : 0.9;
+  const per = oak ? 34 : kind === 'giant' || kind === 'cypress' ? (rich ? 14 : 8) : rich ? 24 : 10, size = oak ? 0.66 : rich ? 0.64 : 0.9;
   for (const q of blobs) for (let i = 0; i < per; i++) {
     const y = 1 - ((i + 0.5) / per) * 1.75, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.4 + q[0], d = V(Math.cos(a) * r, y, Math.sin(a) * r);
     const c = V(q[0] + d.x * q[3] * 0.94, q[1] + d.y * q[3] * q[4] * 0.94, q[2] + d.z * q[3] * 0.94), s = q[3] * size * (0.8 + R() * 0.45);
