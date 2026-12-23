@@ -63,12 +63,12 @@ export function* planSteps(shot, from, start, dirx, dirz, pin, course, ground) {
       const gy = ground(b.x, b.z);
       if (shot.putt) {
         if (tt > tLow) {
-          // Low and close for the last few feet, looking through the ball at the cup.
+          // Lower for the last few feet, looking past the ball at the cup. Always behind the ball: passing it would make it balloon.
           const dx = pin.x - from.x, dz = pin.z - from.z, d = Math.hypot(dx, dz) || 1;
-          const back = Math.min(1.5, d * 0.8 + 0.4), sx = -dz / d, sz = dx / d;
-          tgt.set(pin.x - (dx / d) * back + sx * 0.35, 0, pin.z - (dz / d) * back + sz * 0.35);
-          tgt.y = ground(tgt.x, tgt.z) + 0.42;
-          lt.set((b.x + pin.x * 2) / 3, ground(pin.x, pin.z) + 0.02, (b.z + pin.z * 2) / 3);
+          const back = 2.15, sx = -dz / d, sz = dx / d;
+          tgt.set(b.x - (dx / d) * back + sx * 0.35, 0, b.z - (dz / d) * back + sz * 0.35);
+          tgt.y = ground(tgt.x, tgt.z) + 0.78;
+          lt.set((b.x + pin.x) / 2, ground(pin.x, pin.z) + 0.02, (b.z + pin.z) / 2);
           spring(p, v, tgt, 2.3); spring(l, lv, lt, 3.2);
         } else {
           tgt.set(b.x - dirx * 2.3, gy + 1.05, b.z - dirz * 2.3);

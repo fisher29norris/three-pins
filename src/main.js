@@ -12,6 +12,7 @@ import { buildTrees, buildPlants } from './view/foliage.js';
 import { buildWater } from './view/water.js';
 import { buildPin } from './view/props.js';
 import { buildClubs } from './view/clubs.js';
+import { buildBall, ballPoints } from './view/ball.js';
 import { buildDressing, buildMarks, buildConfetti } from './view/dressing.js';
 import { buildAim, buildSlope, buildTrail, buildParticles } from './view/overlay.js';
 import { setupPose, overviewPose, planSteps } from './view/camera.js';
@@ -106,11 +107,7 @@ const club = buildClubs(renderer); sun.layers.enable(1); sky.layers.disable(1);
 const aimView = buildAim(); scene.add(aimView.group);
 const trail = buildTrail(); scene.add(trail.mesh);
 const fx = buildParticles(); scene.add(fx.mesh);
-const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 20, 14), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xc8c8c0, fog: false, toneMapped: false }));
-const stripe = new THREE.MeshLambertMaterial({ color: 0xf0583a, emissive: 0x501708 }); ballMesh.add(new THREE.Mesh(new THREE.TorusGeometry(BALL_R * 0.99, BALL_R * 0.07, 6, 24), stripe));
-scene.add(ballMesh);
-// Against a bright sky a white ball needs a dark edge to stay readable.
-const rim = new THREE.Mesh(new THREE.SphereGeometry(BALL_R * 1.32, 18, 12), new THREE.MeshBasicMaterial({ color: 0x17352b, side: THREE.BackSide, toneMapped: false, fog: false })); scene.add(rim);
+const ballLook = buildBall(BALL_R), ballMesh = ballLook.mesh; scene.add(ballMesh);
 const ballPos = new THREE.Vector3(); // true centre of the ball; the drawn one may be enlarged
 const marks = buildMarks(ground), confetti = buildConfetti();
 scene.add(marks.mesh, confetti.mesh);
@@ -128,13 +125,13 @@ ballShadow.renderOrder = 3; scene.add(ballShadow);
    preparing a material when it is first drawn, and that must never happen halfway through a shot. */
 const chores = [
   () => club.ready(scene),
-  ...[[trail.mesh], [fx.mesh], [rim, ballMesh], [confetti.mesh], 'slope', [aimView.group], [ghosts.group], [marks.mesh], [pinObj.group], [ballShadow], 'dressing'].map((list) => () => rehearse(list === 'slope' ? [world.slope.mesh] : list === 'dressing' ? [world.dressing.group] : list)),
+  ...[[trail.mesh], [fx.mesh], [ballMesh], [confetti.mesh], 'slope', [aimView.group], [ghosts.group], [marks.mesh], [pinObj.group], [ballShadow], 'dressing'].map((list) => () => rehearse(list === 'slope' ? [world.slope.mesh] : list === 'dressing' ? [world.dressing.group] : list)),
   ...club.ids.flatMap((id) => [() => club.picture(id, scene), () => { const was = club.id; club.set(id); rehearse([club.root, club.shade]); club.set(was); }]),
 ];
 
 /* ------------------------------------------------------------------ sizing */
 let W = 1, H = 1, scale = 1, level = '';
-const backdropOnly = () => [grass.group, pinObj.group, club.root, club.shade, aimView.group, world.slope.mesh, trail.mesh, fx.mesh, ballMesh, rim, ballShadow, marks.mesh, ghosts.group];
+const backdropOnly = () => [grass.group, pinObj.group, club.root, club.shade, aimView.group, world.slope.mesh, trail.mesh, fx.mesh, ballMesh, ballShadow, marks.mesh, ghosts.group];
 /** Graphics level: scenery, shadows and sharpness only. Nothing the player needs to see or feel. */
 function applyLevel(name, soft = 1) {
   const L = LEVELS[name]; scale = Math.max(0.8, Math.min(devicePixelRatio || 1, L.scale) * soft);
@@ -189,7 +186,7 @@ function setHole(h, shots = [], others = [], color = 0) {
   pinObj.group.position.set(pin.x, ground(pin.x, pin.z), pin.z);
   pinObj.top.rotation.y = Math.atan2(-env.wind.z, env.wind.x);
   ball = teeBall(hole); strokes = 0; log = []; marks.clear();
-  const c = PLAYER[color]; stripe.color.set(c.hex); stripe.emissive.set(c.hex).multiplyScalar(0.33); trailColor = c.hex;
+  const c = PLAYER[color]; ballLook.stripe.set(c.hex); trailColor = c.hex;
   if (shots.length) { // carry on from the middle of a hole
     const q = playHoleNow(course, env, shots.map(([c, a, p, k, s]) => ({ c, a, p, k, s }))); ball = { ...q.ball }; strokes = q.strokes;
     log = q.legs.map((l) => ({ ...l.shot, pure: l.perfect && l.shot.c !== PUTTER, far: l.penalty ? 0 : Math.hypot(l.end.x - l.from.x, l.end.z - l.from.z), pen: l.penalty }));
@@ -568,7 +565,7 @@ function play(dt) {
   if (tmp.lengthSq() > 1e-9) { const sp = tmp.length() / 0.02; tmp2.set(tmp.z, 0, -tmp.x).normalize(); ballMesh.rotateOnWorldAxis(tmp2, (sp * dt * rate) / (b.y - sim > 0.2 ? 0.6 : BALL_R)); }
   plan.pose(playT, cur); runDrama();
   // Lean in while time is stretched.
-  zoomIn += ((want < 0.5 ? 1 : 0) - zoomIn) * Math.min(1, dt * 4.5); cur.fov = 50 - 9 * zoomIn;
+  zoomIn += ((want < 0.5 ? 1 : 0) - zoomIn) * Math.min(1, dt * 4.5); cur.fov = 50 - (putt ? 4 : 9) * zoomIn;
   if (trail.mesh.visible) { trail.update(plan.ballAt, t, 0.75, cur.pos); if (t >= plan.T) trail.mesh.visible = false; }
   if (playT > plan.T + 0.15) finish();
 }
@@ -641,7 +638,7 @@ function skipFly() { if (stateT < 0.4) return; $('toast').classList.remove('show
 /* -------------------------------------------------------------- frame loop */
 /** Leave out everything this view can't see. */
 function seen() { camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); grass.cull(camera, Math.max(0.2, camera.position.y - ground(camera.position.x, camera.position.z))); world.trees.cull(camera); }
-let titleT = 0, around = 0, orbitPin = false, cut = false;
+let dropped = 0, titleT = 0, around = 0, orbitPin = false, cut = false;
 const SHEETS = ['title', 'ace', 'holes', 'done', 'who', 'pass', 'hand', 'invite', 'board', 'list', 'oops'];
 function step(dt) {
   now += dt; stateT += dt;
@@ -660,7 +657,7 @@ function step(dt) {
     if (stateT > 5.4) setupShot(true);
   } else if (state === 'play') play(dt);
   else if (state === 'rest') {
-    playT += dt; plan.pose(playT, cur); runDrama(); zoomIn *= Math.exp(-dt * 2); cur.fov = 50 - 9 * zoomIn;
+    playT += dt; plan.pose(playT, cur); runDrama(); zoomIn *= Math.exp(-dt * 2); cur.fov = 50 - (putt ? 4 : 9) * zoomIn;
     if (shot.penalty && log.length) log[log.length - 1].pen = 1;
     if (stateT > (shot.holed || strokes >= hole.par * 2 ? 2.1 : held ? 0.35 : 1.05)) { if (shot.holed && strokes === 1) ace(); else if (shot.holed || strokes >= hole.par * 2) result(); else { placeBall(); setupShot(); } }
   }
@@ -729,12 +726,13 @@ function step(dt) {
   // Keep ball and flag readable at any distance.
   const px = H / (2 * Math.tan((camera.fov * Math.PI) / 360)), bd = camera.position.distanceTo(ballPos);
   const inHole = shot && shot.holed && state !== 'aim' && Math.hypot(ballPos.x - pin.x, ballPos.z - pin.z) < 0.2;
-  const bs = inHole ? 1 : Math.max(1, ((state === 'play' ? 4.6 + clamp((ballPos.y - ground(ballPos.x, ballPos.z)) / 6, 0, 1) * 1.1 : 4.6) * bd) / px / BALL_R); ballMesh.scale.setScalar(bs);
+  // One size on screen for the whole hole, a touch bigger for short putts. It shrinks to fit as it drops in the cup.
+  const real = (BALL_R * px) / bd; dropped = inHole ? Math.min(1, dropped + dt * 7) : 0;
+  const bs = lerp(clamp(real, ballPoints(H), ballPoints(H) * 1.42) / real, 1, dropped); ballLook.size(real * bs); ballMesh.scale.setScalar(bs);
   const gy = ground(ballPos.x, ballPos.z), alt = Math.max(0, ballPos.y - gy - BALL_R);
   // An enlarged ball is lifted by the extra radius, so it always sits on the turf, never in it.
   if (state !== 'play' && state !== 'rest' && !(orbitPin && SHEETS.includes(state))) ballPos.y = gy + BALL_R;
   ballMesh.position.copy(ballPos); if (!inHole) ballMesh.position.y = Math.max(ballPos.y + BALL_R * (bs - 1), gy + BALL_R * bs);
-  rim.visible = ballMesh.visible && alt > 1.5 && state === 'play'; rim.position.copy(ballMesh.position); rim.scale.setScalar(bs);
   ballShadow.visible = ballMesh.visible && !(inHole && ballPos.y < gy); { const o = alt * 0.6 + BALL_R * bs * 1.7; ballShadow.position.set(ballPos.x - SUN.x * o, 0, ballPos.z - SUN.z * o); ballShadow.rotation.y = Math.atan2(SUN.x, SUN.z); }
   ballShadow.position.y = ground(ballShadow.position.x, ballShadow.position.z) + 0.006 + bd * 0.0006;
   ballShadow.scale.setScalar(BALL_R * 3.3 * bs * (1 + Math.min(alt, 30) * 0.05)); ballShadow.scale.z *= 1.7; ballShadow.material.opacity = 1 / (1 + alt * 0.05);
@@ -874,7 +872,7 @@ const quality = createQuality({ renderer, bootMs: performance.now() - T0, apply:
 mark('capture'); newHole(); resize(); flow.boot(); step(0.001); mark('ready');
 if (!manual) { renderer.compile(scene, camera); requestAnimationFrame((t) => { last = t; loop(t); }); }
 window.__tp = { get visiting() { return !!visiting; },
-  quality, uniforms, club, fitCard, hideBall() { ballMesh.visible = ballShadow.visible = false; }, near: nearFor, bank: __bank, applyLevel,
+  quality, uniforms, club, fitCard, ballMesh, hideBall() { ballMesh.visible = ballShadow.visible = false; }, near: nearFor, bank: __bank, applyLevel,
   store, ghosts, flow, camera, chores, pace, get run() { return run; },
   step(dt, draw) { if (visiting) return arrive(dt); if (sprout && SHEETS.includes(state)) tend(50); step(dt); if (draw) doChores(); if (draw) renderer.render(scene, camera); }, THREE, renderer, get course() { return course; }, get hole() { return hole; }, get world() { return world; }, visit, HOLES,
   scene, get s() { return { state, clubShow, drawn: club.id, tgt, full, spin, zone, locked, look, v: timing && timing.v, clubY: club.root.position.y, ballY: ballMesh.position.y, ballR: BALL_R * ballMesh.scale.x, gy: ground(ballPos.x, ballPos.z), ball, pin, strokes, aim, clubI, putt, dist, power, shot, putMax, playT, T: plan && plan.T, scale, cam: cur.pos.toArray(), look: cur.look.toArray(), info: renderer.info.render }; },

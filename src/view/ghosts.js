@@ -1,5 +1,6 @@
 // Friends' balls. Each one is the friend's real shots worked out again on this phone, never a recording,
 // so it finishes on the same blade of grass. They hit when you hit.
+import { buildBall, ballPoints } from './ball.js';
 import * as THREE from 'three';
 import { buildTrail } from './overlay.js';
 import { playHole } from '../sim/play.js';
@@ -8,11 +9,11 @@ import { PLAYER } from '../ui/colors.js';
 const MAX = 8;
 export function buildGhosts(ground, R, tagBox) {
   let course = null;
-  const group = new THREE.Group(), geo = new THREE.SphereGeometry(R, 16, 12), rimGeo = new THREE.SphereGeometry(R * 1.3, 14, 10), p = new THREE.Vector3(), q = new THREE.Vector3();
+  const group = new THREE.Group(), p = new THREE.Vector3(), q = new THREE.Vector3();
   const pool = Array.from({ length: MAX }, () => {
-    const ball = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ fog: false, toneMapped: false })), rim = new THREE.Mesh(rimGeo, new THREE.MeshBasicMaterial({ color: 0xfffaf0, side: THREE.BackSide, toneMapped: false, fog: false })), trail = buildTrail(), tag = document.createElement('div');
-    tag.className = 'gtag'; tagBox.append(tag); trail.mat.uniforms.uO.value = 0.62; trail.mesh.visible = ball.visible = rim.visible = false; group.add(ball, rim, trail.mesh);
-    return { ball, rim, trail, tag, on: false, pos: new THREE.Vector3() };
+    const look = buildBall(R, { edge: '#fffaf0', stripe: false }), ball = look.mesh, trail = buildTrail(), tag = document.createElement('div');
+    tag.className = 'gtag'; tagBox.append(tag); trail.mat.uniforms.uO.value = 0.62; trail.mesh.visible = ball.visible = false; ball.renderOrder = 8; group.add(ball, trail.mesh);
+    return { ball, look, trail, tag, on: false, pos: new THREE.Vector3() };
   });
   const at = (leg, t, out) => {
     const f = Math.max(0, Math.min(leg.T, t)) / leg.dt, i = Math.min(Math.floor(f), leg.path.length / 3 - 2), k = f - i, a = leg.path, j = i * 3;
@@ -29,8 +30,8 @@ export function buildGhosts(ground, R, tagBox) {
       course = where;
       shotNo = done; flying = false; clock = 0;
       pool.forEach((g, i) => {
-        const s = list[i]; g.on = !!s; g.legs = []; g.tag.classList.remove('show'); g.trail.mesh.visible = g.ball.visible = g.rim.visible = false; if (!s) return;
-        const c = PLAYER[s.color]; g.ball.material.color.set(c.hex); g.ball.material.emissive.set(c.hex).multiplyScalar(0.55); g.trail.mat.uniforms.uC.value.set(c.hex); g.tag.textContent = s.name; g.tag.style.background = c.hex; g.tag.style.color = c.text;
+        const s = list[i]; g.on = !!s; g.legs = []; g.tag.classList.remove('show'); g.trail.mesh.visible = g.ball.visible = false; if (!s) return;
+        const c = PLAYER[s.color]; g.look.color.set(c.hex); g.trail.mat.uniforms.uC.value.set(c.hex); g.tag.textContent = s.name; g.tag.style.background = c.hex; g.tag.style.color = c.text;
         g.job = playHole(course, env, s.shots.map(([c, a, p, k, sp]) => ({ c, a, p, k, s: sp })), (l) => g.legs.push(l)); g.score = s.score;
       });
     },
@@ -39,7 +40,7 @@ export function buildGhosts(ground, R, tagBox) {
       const t = performance.now();
       do {
         const g = live().filter((x) => x.job).sort((a, b) => a.legs.length - b.legs.length)[0]; if (!g) return false;
-        const r = g.job.next(); if (r.done) { g.job = null; if (!r.value.done || r.value.extra || r.value.strokes !== g.score) { g.on = false; g.tag.classList.remove('show'); g.ball.visible = g.rim.visible = g.trail.mesh.visible = false; } }
+        const r = g.job.next(); if (r.done) { g.job = null; if (!r.value.done || r.value.extra || r.value.strokes !== g.score) { g.on = false; g.tag.classList.remove('show'); g.ball.visible = g.trail.mesh.visible = false; } }
       } while (performance.now() - t < ms);
       return true;
     },
@@ -53,8 +54,8 @@ export function buildGhosts(ground, R, tagBox) {
       for (const g of live()) {
         const leg = flying ? g.legs[shotNo] : null, last = g.legs[Math.min(shotNo, g.legs.length) - 1]; let vis = true, moving = false;
         if (leg) { at(leg, clock, g.pos); moving = clock < leg.T; if (!moving && leg.penalty) vis = clock < leg.T + 0.1; if (!moving && leg.holed) vis = clock < leg.T + 1.4; } else if (last && !last.holed && !(g.legs.length <= shotNo && !g.job)) { g.pos.set(last.end.x, ground(last.end.x, last.end.z) + R, last.end.z); } else vis = false;
-        vis = vis && show; const d = camera.position.distanceTo(g.pos), s = Math.max(1, (4.1 * d) / px / R), sunk = leg && leg.holed && !moving;
-        g.ball.visible = vis && !sunk; g.rim.visible = g.ball.visible; if (vis) { g.ball.position.copy(g.pos); g.ball.position.y += R * (s - 1); g.ball.scale.setScalar(s); g.rim.position.copy(g.ball.position); g.rim.scale.setScalar(s); }
+        vis = vis && show; const d = camera.position.distanceTo(g.pos), s = Math.max(1, (ballPoints(H) * 0.88 * d) / px / R), sunk = leg && leg.holed && !moving;
+        g.ball.visible = vis && !sunk; if (vis) { g.ball.position.copy(g.pos); g.ball.position.y += R * (s - 1); g.ball.scale.setScalar(s); g.look.size((R * s * px) / d); }
         g.trail.mesh.visible = vis && moving && leg.shot.c !== 13; if (g.trail.mesh.visible) g.trail.update((t, o) => at(leg, t, o), clock, 0.7, camera.position);
         // Name above the ball, unless it sits on top of yours.
         p.copy(g.ball.position).project(camera); q.copy(mine).project(camera); const x = (p.x * 0.5 + 0.5) * W, y = (-p.y * 0.5 + 0.5) * H, near = Math.hypot(x - (q.x * 0.5 + 0.5) * W, y - (-q.y * 0.5 + 0.5) * H) < 14 && !moving;

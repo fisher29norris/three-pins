@@ -15,5 +15,6 @@ Play it: https://fisher29norris.github.io/three-pins/
 
 See [SOURCES.md](SOURCES.md) for licences.
 - `node tools/tour.mjs <menus|drive|sand|wet|putt|approach> [WxH]`, `levels.mjs <low|medium|high>` and `finish.mjs` save pictures of each kind of moment. `sounds.mjs` checks the crowd sounds render. `update.mjs` checks that old pages replace themselves.
+- `ballsize.mjs [holes]` follows the ball over whole holes and prints its size on screen, which must stay between about 5.9 and 8.4.
 - Smoothness: `audit.mjs [folder] [holes]` lists every frame that does something a phone would trip over (`HOLE=n` for one hole). `weight.mjs` and `cost.mjs` show what each hole and each part costs to draw. `perf.mjs <slowdown>` measures loading. `webkit.mjs` plays a shot in the iPhone's browser engine.
 - Holes: `map.mjs`, `looks.mjs`, `walk.mjs <holes>` picture a hole from above, in passing and shot by shot. `cards.mjs` redraws the pictures in the hole picker. `ace.mjs` finds a real hole-in-one and pictures the celebration, `results.mjs` the results picture.
