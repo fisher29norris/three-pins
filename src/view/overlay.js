@@ -3,7 +3,7 @@ import * as THREE from 'three';
 const COL = { cream: 0xfff6df, coral: 0xf0583a };
 
 /** Dotted aim line and landing ring laid over the ground. */
-export function buildAim(terrain) {
+export function buildAim() {
   const N = 46, g = new THREE.Group();
   const dg = new THREE.CircleGeometry(1, 10); dg.rotateX(-Math.PI / 2);
   const dm = new THREE.MeshBasicMaterial({ color: COL.cream, transparent: true, opacity: 0.9, depthTest: false, toneMapped: false, fog: false });
@@ -83,7 +83,7 @@ export function buildSlope(course, terrain, uniforms) {
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false; mesh.renderOrder = 4;
-  return { mesh, mat };
+  return { mesh, mat, dispose() { geo.dispose(); mat.dispose(); } };
 }
 
 /** Fading ribbon behind the ball. */

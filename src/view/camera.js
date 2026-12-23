@@ -123,6 +123,13 @@ export function* planSteps(shot, from, start, dirx, dirz, pin, course, ground) {
     }
     // A spring rides the smoothed lift, so even a sudden climb starts and ends softly.
     for (let i = 0, y = 0, vy = 0; i < n; i++) { P[i * 3 + 1] += y; for (let s = 0; s < sub; s++) { vy += (9 * (wide[i] - y) - 6 * vy) * dt; y += vy * dt; } }
+    // Steep banks: whatever still dips too close to the ground is raised, spread over the moments either side so it stays smooth.
+    const need = new Float32Array(n), r = 14; let any = false; for (let i = 0; i < n; i++) { need[i] = Math.max(0, ground(P[i * 3], P[i * 3 + 2]) + 0.8 - P[i * 3 + 1]); any ||= need[i] > 0; }
+    if (any) {
+      let a = need.map((_, i) => { let m = 0; for (let j = Math.max(0, i - r * 2); j <= Math.min(n - 1, i + r * 2); j++) m = Math.max(m, need[j]); return m; });
+      for (let q = 0; q < 2; q++) a = a.map((_, i) => { let m = 0; for (let j = -r; j <= r; j++) m += a[Math.min(n - 1, Math.max(0, i + j))]; return m / (2 * r + 1); });
+      for (let i = 0; i < n; i++) P[i * 3 + 1] += a[i];
+    }
   } else for (let i = 0; i < n; i++) P[i * 3 + 1] = Math.max(P[i * 3 + 1], ground(P[i * 3], P[i * 3 + 2]) + 0.22);
   const at = (A, t, o) => {
     const f = Math.min(Math.max(t * HZ, 0), n - 1.001), i = Math.floor(f), u = f - i;

@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { SKY_GLSL } from './look.js';
+import { SKY_GLSL, SKY_UNIFORMS, waterColors } from './look.js';
 
 /** Tiling ripple normals, made from a handful of whole-number waves so the edges meet. */
+let ripple = null;
 function rippleTexture() {
+  if (ripple) return ripple;
   const N = 256, out = new Uint8Array(N * N * 4), W = [];
   let s = 11; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 26; i++) { const a = r() * 6.283, f = 2 + r() * 13; W.push([Math.round(Math.cos(a) * f), Math.round(Math.sin(a) * f), r() * 6.283, 1 / (1 + f * 0.35)]); }
@@ -11,7 +13,7 @@ function rippleTexture() {
     let dx = 0, dy = 0; for (const [a, b, p, m] of W) { const c = sin[(((a * x + b * y) * 4 + p * 163) | 0) & 1023] * m; dx += c * a; dy += c * b; }
     out[k++] = 128 + dx * 4.6; out[k++] = 128 + dy * 4.6; out[k++] = 255; out[k++] = 255;
   }
-  const t = new THREE.DataTexture(out, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+  const t = new THREE.DataTexture(out, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return (ripple = t);
 }
 
 export function buildWater(course, terrain, uniforms) {
@@ -23,11 +25,11 @@ export function buildWater(course, terrain, uniforms) {
     U.uCubeAt.value.set(w.x, def.waterLevel + 1.3, -w.d);
     const mat = new THREE.ShaderMaterial({
       transparent: true, fog: true,
-      uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), U, terrain.shared, { uT: uniforms.time, uWind: uniforms.wind }),
+      uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), U, terrain.shared, SKY_UNIFORMS, waterColors, { uT: uniforms.time, uWind: uniforms.wind }),
       vertexShader: `varying vec3 w; varying vec3 vFogV; void main(){ vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; vec4 mvPosition = viewMatrix * p; vFogV = mvPosition.xyz; gl_Position = projectionMatrix * mvPosition; }`,
-      fragmentShader: `varying vec3 w; uniform float uT; uniform vec2 uWind; uniform sampler2D uRip; uniform sampler2D uGeo; uniform vec4 uB; uniform samplerCube uCube; uniform float uCubeOn; uniform vec3 uCubeAt; uniform vec4 uRing;
-        #include <fog_pars_fragment>
+      fragmentShader: `varying vec3 w; uniform float uT; uniform vec2 uWind; uniform sampler2D uRip; uniform sampler2D uGeo; uniform vec4 uB; uniform samplerCube uCube; uniform float uCubeOn; uniform vec3 uCubeAt; uniform vec4 uRing; uniform vec3 uDeep; uniform vec3 uShallow; uniform float uFoam;
         ${SKY_GLSL}
+        #include <fog_pars_fragment>
         void main(){
           vec3 e = cameraPosition - w; float d = length(e); vec3 v = e / d;
           vec2 q = vec2(w.x, -w.z); float depth = w.y - texture2D(uGeo, (q - uB.xy) / uB.zw).r;
@@ -49,11 +51,11 @@ export function buildWater(course, terrain, uniforms) {
             vec3 o = (w - uCubeAt) / 95.; float bq = dot(o, r); vec3 hit = o + r * (-bq + sqrt(max(0., bq * bq - dot(o, o) + 1.)));
             sky = textureCube(uCube, vec3(-hit.x, hit.y, hit.z)).rgb;
           }
-          vec3 deep = mix(vec3(.075, .085, .04), vec3(.008, .045, .05), smoothstep(.05, 1.1, depth));
+          vec3 deep = mix(uShallow, uDeep, smoothstep(.05, 1.1, depth));
           vec3 col = mix(deep, sky, clamp(fr * 1.1 + .06, 0., 1.));
-          float sp = pow(max(dot(r, vec3(${[-0.7, 0.5, -0.51].join()}) / 1.0026), 0.), 420.); col += vec3(1., .8, .5) * sp * 5.;
+          float sp = pow(max(dot(r, uSunD), 0.), 420.); col += uHalo * vec3(1., 1.11, 1.39) * sp * 5.;
           // A bright, breathing line where the water meets the bank.
-          float lap = .05 + .035 * sin(uT * 1.1 + a.x * 16.) + a.y * .08; col += vec3(.5, .52, .45) * (1. - smoothstep(0., .05, abs(depth - lap))) * .3;
+          float lap = .05 + .035 * sin(uT * 1.1 + a.x * 16.) + a.y * .08; col += vec3(.5, .52, .45) * (1. - smoothstep(0., .05, abs(depth - lap))) * uFoam;
           gl_FragColor = vec4(col, smoothstep(-.02, .16, depth) * mix(.72, .97, smoothstep(0., .6, depth)));
           #include <fog_fragment>
           #include <tonemapping_fragment>
@@ -73,6 +75,7 @@ export function buildWater(course, terrain, uniforms) {
       c.update(renderer, scene); hide.forEach((h, i) => (h.visible = seen[i])); group.visible = true;
       U.uCube.value = rt.texture; U.uCubeOn.value = 1;
     },
+    dispose() { if (rt) rt.dispose(); group.children.forEach((m) => { m.geometry.dispose(); m.material.dispose(); }); },
     splash(x, z, t) { U.uRing.value.set(x, z, t, 1); },
   };
 }

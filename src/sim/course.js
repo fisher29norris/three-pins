@@ -6,6 +6,7 @@ import { sstep, mix, noise, rng, clamp } from './dmath.js';
 export const S = { ROUGH: 0, FAIRWAY: 1, GREEN: 2, FRINGE: 3, SAND: 4, WATER: 5, TEE: 6, DEEP: 7, OUT: 8 };
 export const SURFACE_NAME = ['Rough', 'Fairway', 'Green', 'Fringe', 'Sand', 'Water', 'Tee', 'Deep rough', 'Out of bounds'];
 
+const SCATTER = ['pine', 'round'];
 function blob(e, x, d) {
   // Rounded, slightly wobbly ellipse. Negative inside, roughly metres outside.
   const c = e.cos ?? 1, s = e.sin ?? 0;
@@ -14,6 +15,17 @@ function blob(e, x, d) {
   const q = Math.sqrt(u * u + v * v);
   const w = e.wob ? e.wob * noise(x / e.wobScale + e.x, d / e.wobScale, 11) : 0;
   return (q - 1) * Math.min(e.rx, e.rd) + w;
+}
+/** A winding strip: points are [x, d, half width]. */
+function strip(p, x, d) {
+  let best = 1e9;
+  for (let i = 0; i < p.length - 1; i++) {
+    const a = p[i], b = p[i + 1], ex = b[0] - a[0], ed = b[1] - a[1];
+    const t = clamp(((x - a[0]) * ex + (d - a[1]) * ed) / (ex * ex + ed * ed), 0, 1);
+    const qx = x - a[0] - ex * t, qd = d - a[1] - ed * t, v = Math.sqrt(qx * qx + qd * qd) - mix(a[2], b[2], t);
+    best = i ? smin(best, v, 8) : v;
+  }
+  return best;
 }
 function smin(a, b, k) {
   const h = clamp(0.5 + (0.5 * (b - a)) / k, 0, 1);
@@ -35,6 +47,8 @@ export function buildCourse(def) {
       const v = Math.sqrt(qx * qx + qd * qd) - mix(a[2], b[2], t);
       best = i ? smin(best, v, 8) : v;
     }
+    // A second ribbon of fairway, for holes with more than one way round.
+    if (def.shortcut) best = Math.min(best, strip(def.shortcut, x, d));
     return best;
   }
   // The gap between tee and fairway, so the framing hills never rise in front of a drive.
@@ -48,7 +62,7 @@ export function buildCourse(def) {
   const sdGreen = (x, d) => blob(def.green, x, d);
   const sdWater = (x, d) => {
     let v = 1e9;
-    for (const w of def.water) v = Math.min(v, blob(w, x, d));
+    for (const w of def.water) v = Math.min(v, w.path ? strip(w.path, x, d) + 2.2 * noise(x / 17, d / 17, 23) : blob(w, x, d));
     return v;
   };
   const sdSand = (x, d) => {
@@ -75,6 +89,7 @@ export function buildCourse(def) {
     h += sstep(16, 75, sf) * def.sideHills + sstep(16, 60, sf) * 2.2 * noise(x / 30, d / 30, def.seed + 2);
     const w = sdWater(x, d);
     if (w < 9) h = mix(def.waterLevel - 1.6, h, sstep(-5, 9, w));
+    if (def.islands) for (const i of def.islands) { const q = blob(i, x, d); if (q < 9) h = mix(i.h, h, sstep(-3, 9, q)); }
     const g = sdGreen(x, d);
     if (g < 11) h = mix(def.greenHeight(x, d), h, sstep(1, 11, g));
     const t = sdTee(x, d);
@@ -127,13 +142,13 @@ export function buildCourse(def) {
     if (f < 13 || sdGreen(x, d) < 14 || sdWater(x, d) < 8 || sdTee(x, d) < 13 || sdSand(x, d) < 6) continue;
     if (keep > sstep(6, 34, f) + 0.12) continue;
     // Keep the view from the tee and the opening shot clear.
-    if (d < 95 && Math.abs(x - d * 0.08) < 24) continue;
+    if (d < (def.clearTo ?? 95) && Math.abs(x - d * (def.clearLean ?? 0.08)) < 24) continue;
     let ok = true;
     for (const t of trees) {
       const a = t.x - x, b = t.z + d;
       if (a * a + b * b < 30) { ok = false; break; }
     }
-    if (ok) addTree(x, d, kr < 0.62 ? 'pine' : 'round', s);
+    if (ok) addTree(x, d, (def.scatter || SCATTER)[kr < (def.mix ?? 0.62) ? 0 : 1], s);
   }
 
   return { def, height, slope, surface, trees, sd: { fair: sdFair, green: sdGreen, water: sdWater, sand: sdSand, tee: sdTee } };

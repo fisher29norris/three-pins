@@ -3,29 +3,53 @@
 import * as THREE from 'three';
 import { rng } from '../sim/dmath.js';
 
+/** A value every material shares. three.js copies uniforms when it sets a material up; these stay one and the same. */
+const live = (v) => { v.clone = () => v; return v; };
+const color = () => live(new THREE.Color());
+/** The light and air of the hole on screen. Changing hole changes these numbers, never the materials, so nothing is rebuilt. */
 export const MOOD = {
-  sun: new THREE.Vector3(-0.7, 0.5, -0.51).normalize(), // early morning, low over the left-hand trees
-  sunColor: new THREE.Color(1, 0.83, 0.6), sunPower: 4.5,
-  skyLight: 0xa9cfe6, groundLight: 0x64703a, fill: 1.5,
-  horizon: new THREE.Color(0.8, 0.8, 0.66), glow: new THREE.Color(1.7, 1.08, 0.46), mid: new THREE.Color(0.16, 0.45, 0.78), top: new THREE.Color(0.05, 0.22, 0.52),
+  sun: live(new THREE.Vector3(-0.7, 0.5, -0.51).normalize()), sunColor: new THREE.Color(),
+  horizon: color(), glow: color(), mid: color(), top: color(), halo: color(), cloudLo: color(), cloudHi: color(), cloudSun: color(), wisp: color(),
+  air: live(new THREE.Vector3()), sky: live(new THREE.Vector3()), // mist, mist top, unused; cloud banks, stars, sun disc
 };
-const v3 = (c) => `vec3(${[c.r ?? c.x, c.g ?? c.y, c.b ?? c.z].map((n) => n.toFixed(4)).join()})`;
+const TURF = ['roughLo', 'roughHi', 'dry', 'fairLo', 'fairHi', 'fringe', 'greenLo', 'greenHi', 'teeLo', 'teeHi', 'sand', 'earth', 'bank', 'rock', 'rockLo'];
+export const turfColors = { value: TURF.map(() => new THREE.Vector3()) };
+/** Names for the turf colors inside shaders. */
+export const TURF_DEFS = 'uniform vec3 uTurf[15]; uniform vec4 uLand;\n' + TURF.map((n, i) => `#define ${n} uTurf[${i}]`).join('\n') + '\n';
+/** Steepness where rock starts, how much of it shows, height of the shore band, height of the snow line. blades: length of the rough. */
+export const landShape = { uLand: { value: live(new THREE.Vector4()) }, uBlade: { value: 1 }, uStrata: { value: 0 } };
+export const waterColors = { uDeep: { value: color() }, uShallow: { value: color() }, uFoam: { value: 0.3 } };
+export const SKY_UNIFORMS = { uSunD: { value: MOOD.sun }, uHorizon: { value: MOOD.horizon }, uGlow: { value: MOOD.glow }, uMid: { value: MOOD.mid }, uTop: { value: MOOD.top }, uHalo: { value: MOOD.halo }, uCloudLo: { value: MOOD.cloudLo }, uCloudHi: { value: MOOD.cloudHi }, uCloudSun: { value: MOOD.cloudSun }, uWisp: { value: MOOD.wisp }, uSky: { value: MOOD.sky } };
+const AIR = { uSunD: { value: MOOD.sun }, uGlow: { value: MOOD.glow }, uAir: { value: MOOD.air } };
+
+export function setMood(t) {
+  MOOD.sun.set(...t.sun).normalize(); MOOD.sunColor.setRGB(...t.sunColor);
+  for (const k of ['horizon', 'glow', 'mid', 'top', 'halo', 'cloudLo', 'cloudHi', 'cloudSun', 'wisp']) MOOD[k].setRGB(...t[k]);
+  MOOD.air.set(t.mist, t.mistTop, 0); MOOD.sky.set(t.clouds, t.stars, t.disc);
+  landShape.uLand.value.set(...t.land); landShape.uBlade.value = t.blades; landShape.uStrata.value = t.strata;
+  TURF.forEach((n, i) => turfColors.value[i].set(...t.turf[n])); waterColors.uDeep.value.setRGB(...t.water.deep); waterColors.uShallow.value.setRGB(...t.water.shallow); waterColors.uFoam.value = t.water.foam;
+}
 
 /** Rewrites three.js's fog and tone curve so every material shares the same air. */
 export function installLook() {
-  const C = THREE.ShaderChunk, M = MOOD;
+  const C = THREE.ShaderChunk;
+  Object.assign(THREE.UniformsLib.fog, AIR); for (const k of ['basic', 'lambert', 'standard', 'physical', 'phong', 'points', 'sprite']) if (THREE.ShaderLib[k]) Object.assign(THREE.ShaderLib[k].uniforms, AIR);
   C.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vFogV;\n#endif';
   C.fog_vertex = '#ifdef USE_FOG\nvFogV = mvPosition.xyz;\n#endif';
   C.fog_pars_fragment = `#ifdef USE_FOG
     uniform vec3 fogColor; varying vec3 vFogV; uniform float fogNear; uniform float fogFar;
-    vec3 airColor(float s){ return mix(fogColor, ${v3(M.glow)}, pow(max(s, 0.), 3.) * .7); }
+    #ifndef HAS_SKY
+    uniform vec3 uSunD; uniform vec3 uGlow;
+    #endif
+    uniform vec3 uAir;
+    vec3 airColor(float s){ return mix(fogColor, uGlow, pow(max(s, 0.), 3.) * .7); }
     #endif`;
   C.fog_fragment = `#ifdef USE_FOG
-    { float fd = length(vFogV); vec3 sv = (viewMatrix * vec4(${v3(M.sun)}, 0.)).xyz;
+    { float fd = length(vFogV); vec3 sv = (viewMatrix * vec4(uSunD, 0.)).xyz;
       float hy = cameraPosition.y + dot(vFogV, viewMatrix[1].xyz);
       float ff = 1. - exp(-max(0., fd - fogNear) * fogFar);
-      // Morning mist lies in the low ground.
-      float mist = (1. - exp(-max(0., fd - 110.) * .003)) * (1. - smoothstep(1.5, 10., hy)) * .5;
+      // Mist lies in the low ground.
+      float mist = (1. - exp(-max(0., fd - 110.) * .003)) * (1. - smoothstep(uAir.y * .15, uAir.y, hy)) * uAir.x;
       gl_FragColor.rgb = mix(gl_FragColor.rgb, airColor(dot(vFogV / fd, sv)), clamp(ff + mist * (1. - ff), 0., 1.)); }
     #endif`;
   C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `
@@ -59,27 +83,36 @@ function cloudTile(renderer) {
   return rt.texture;
 }
 
+/** Sky without clouds. Used by the sky itself and by water. */
 export const SKY_GLSL = `
-  vec3 skyBase(vec3 d){ float h = max(d.y, 0.); float s = max(dot(d, ${v3(MOOD.sun)}), 0.);
-    vec3 c = mix(${v3(MOOD.horizon)}, ${v3(MOOD.mid)}, smoothstep(-.02, .15, h)); c = mix(c, ${v3(MOOD.top)}, smoothstep(.2, .95, h));
-    return mix(c, ${v3(MOOD.glow)}, pow(s, 3.) * .85 * (1. - smoothstep(0., .6, h)) ) + vec3(1., .72, .36) * (pow(s, 18.) * .35 + pow(s, 160.) * .8); }`;
+  #define HAS_SKY
+  uniform vec3 uSunD; uniform vec3 uHorizon; uniform vec3 uGlow; uniform vec3 uMid; uniform vec3 uTop; uniform vec3 uHalo;
+  vec3 skyBase(vec3 d){ float h = max(d.y, 0.); float s = max(dot(d, uSunD), 0.);
+    vec3 c = mix(uHorizon, uMid, smoothstep(-.02, .15, h)); c = mix(c, uTop, smoothstep(.2, .95, h));
+    return mix(c, uGlow, pow(s, 3.) * .85 * (1. - smoothstep(0., .6, h)) ) + uHalo * (pow(s, 18.) * .35 + pow(s, 160.) * .8); }`;
 
 export function buildSky(renderer, uniforms) {
   const tile = cloudTile(renderer);
   const m = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 20), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, depthFunc: THREE.LessEqualDepth, fog: false, uniforms: { uC: { value: tile }, uT: uniforms.time },
+    side: THREE.BackSide, depthWrite: false, depthFunc: THREE.LessEqualDepth, fog: false, uniforms: { ...SKY_UNIFORMS, uC: { value: tile }, uT: uniforms.time },
     vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = gl_Position.w * .999999; }',
-    fragmentShader: `varying vec3 v; uniform sampler2D uC; uniform float uT; ${SKY_GLSL}
-      void main(){ vec3 d = normalize(v); vec3 c = skyBase(d); float s = max(dot(d, ${v3(MOOD.sun)}), 0.), h = max(d.y, 0.);
+    fragmentShader: `varying vec3 v; uniform sampler2D uC; uniform float uT; uniform vec3 uCloudLo; uniform vec3 uCloudHi; uniform vec3 uCloudSun; uniform vec3 uWisp; uniform vec3 uSky; ${SKY_GLSL}
+      void main(){ vec3 d = normalize(v); vec3 c = skyBase(d); float s = max(dot(d, uSunD), 0.), h = max(d.y, 0.);
+        if (uSky.y > .01) {
+          // Stars: one in a few of the cells of a grid wrapped round the sky, each with its own slow twinkle.
+          vec3 g = d * 90., id = floor(g), f = fract(g) - .5; float r = fract(sin(dot(id, vec3(12.99, 78.23, 37.72))) * 43758.5);
+          vec3 off = (vec3(fract(r * 7.1), fract(r * 13.7), fract(r * 23.3)) - .5) * .6; float star = smoothstep(.11, .0, length(f - off)) * step(.93, r);
+          c += vec3(.95, .95, 1.1) * star * uSky.y * smoothstep(.04, .4, h) * (.65 + .35 * sin(uT * (1. + fract(r * 31.) * 2.) + r * 60.)) * (.4 + fract(r * 51.));
+        }
         // High thin cloud, stretched by the breeze.
         vec2 p = d.xz / (h + .16); vec4 a = texture2D(uC, p * vec2(.09, .16) + uT * .0006);
-        c = mix(c, mix(vec3(.9, .9, .88), vec3(1.15, .98, .74), s * s), smoothstep(.52, .8, a.r) * .5 * smoothstep(.04, .22, h));
+        c = mix(c, mix(uWisp, uCloudSun * vec3(.885, .933, 1.057), s * s), smoothstep(.52, .8, a.r) * .5 * smoothstep(.04, .22, h));
         // A bank of cumulus sitting on the horizon.
         float az = atan(d.x, -d.z); vec4 b = texture2D(uC, vec2(az * .42 + uT * .0004, h * 1.5 + .13));
         float cover = smoothstep(.0, .09, b.r - .43 - h * 1.05) * smoothstep(.0, .05, h);
-        vec3 lit = mix(vec3(.66, .74, .8), vec3(1.16, 1.06, .9), clamp(b.g * 1.15 + h * .7 - .1, 0., 1.)); lit = mix(lit, vec3(1.3, 1.05, .7), pow(s, 4.) * .7);
-        c = mix(c, lit, cover * .8 * (1. - smoothstep(.2, .42, h)));
-        c += vec3(1.3, 1.05, .7) * smoothstep(.9990, .9995, s) * 2.;
+        vec3 lit = mix(uCloudLo, uCloudHi, clamp(b.g * 1.15 + h * .7 - .1, 0., 1.)); lit = mix(lit, uCloudSun, pow(s, 4.) * .7);
+        c = mix(c, lit, cover * .8 * uSky.x * (1. - smoothstep(.2, .42, h)));
+        c += uCloudSun * smoothstep(.9990, .9995, s) * 2. * uSky.z;
         gl_FragColor = vec4(c, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`,
   }));
   m.renderOrder = 10; m.frustumCulled = false; // last of the solid things, so hidden sky is never painted

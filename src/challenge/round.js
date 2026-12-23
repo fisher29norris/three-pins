@@ -1,5 +1,5 @@
 // A round being played: who has hit what, and whose turn it is. Plain data, so it can be saved after every shot.
-import { HOLES } from '../sim/holes/index.js';
+import { HOLES, roleOf } from '../sim/holes/index.js';
 import { RULES, WINDS } from '../sim/play.js';
 import { ROUND, COLORS, cleanName, stamp } from './codec.js';
 
@@ -10,9 +10,10 @@ export function drawHole(R, h = 0, not = []) {
   const free = HOLES[h].pins.map((_, i) => i).filter((i) => !not.includes(i)), pin = free[Math.floor(R() * free.length)];
   const mph = 2 + Math.floor(R() * 12), dir = Math.floor(R() * WINDS); return { h, pin, mph, dir };
 }
-export function newRound(R, id = randomId(24)) {
-  const holes = []; for (let i = 0; i < ROUND; i++) holes.push(drawHole(R, i % HOLES.length, holes.filter((q) => q.h === i % HOLES.length).map((q) => q.pin)));
-  return { rules: RULES, id, holes };
+/** One opener, one par 3, one par 5, in that order. `open` asks for a particular opener. */
+export function newRound(R, id = randomId(24), open = -1) {
+  const pick = (role) => { const list = HOLES.map((_, i) => i).filter((i) => roleOf(HOLES[i]) === role); return list[Math.floor(R() * list.length)]; };
+  return { rules: RULES, id, holes: ['open', 'three', 'five'].map((role) => { const h = pick(role); return drawHole(R, role === 'open' && open >= 0 ? open : h); }) };
 }
 /** kind: 'round' counts, 'pass' is several people on one phone, 'again' is a replay for practice. */
 export const newRun = (kind, round, players) => ({ kind, round, players: players.map((p) => ({ id: p.id, name: p.name, color: p.color, t: 0, scores: [], shots: Array.from({ length: ROUND }, () => []) })), at: Date.now() });

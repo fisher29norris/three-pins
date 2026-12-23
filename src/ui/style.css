@@ -10,6 +10,8 @@ body, button { font: 600 16px/1.15 Bric, system-ui, -apple-system, sans-serif; c
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .5s; touch-action: none; }
 #app:not([data-state=load]) canvas { opacity: 1; }
 #swing { position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0; will-change: transform; }
+#intro { position: absolute; inset: 0; z-index: 5; background: var(--ink); color: var(--cream); display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; } #intro.on { opacity: 1; visibility: visible; }
+#intro b { font-size: 40px; font-weight: 800; line-height: 1.02; padding: 0 24px; text-wrap: balance; } #intro span { font-size: 18px; color: #cfdcc9; } #intro i { width: 54px; height: 6px; border-radius: 3px; background: var(--coral); margin-top: 14px; animation: wait .8s ease-in-out infinite alternate; } @keyframes wait { from { transform: scaleX(.35); } to { transform: scaleX(1); } }
 #veil { position: absolute; inset: 0; background: var(--ink); opacity: 0; pointer-events: none; visibility: hidden; } #veil.on { visibility: visible; animation: veil .5s ease-out forwards; } @keyframes veil { from { opacity: 1; } to { opacity: 0; } }
 small { display: block; font-size: 13px; font-weight: 600; color: var(--soft); }
 b { font-weight: 750; }

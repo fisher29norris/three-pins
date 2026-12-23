@@ -1,10 +1,11 @@
-// Plays the hole with imaginary players of different skill, and checks the camera on every shot.
+// Plays a hole with imaginary players of different skill, and checks the camera on every shot. bots.mjs [hole number] (N=rounds, LINE=x,d to try another first target)
 import { buildCourse, S } from '../src/sim/course.js';
-import hole from '../src/sim/holes/old-oak.js';
+import { HOLES } from '../src/sim/holes/index.js';
 import { simulate, lieEffect } from '../src/sim/ball.js';
 import { CLUBS, PUTTER, YD } from '../src/sim/clubs.js';
 import { planShot, setupPose } from '../src/view/camera.js';
 import * as THREE from 'three';
+const hole = HOLES[+process.argv[2] || 0], MAX = hole.par * 2, LINE = process.env.LINE && process.env.LINE.split(',').map(Number); console.log('---', hole.name, 'par', hole.par);
 const c = buildCourse(hole), FT = .3048, TAU = Math.PI * 2;
 const gauss = () => Math.sqrt(-2 * Math.log(Math.random() + 1e-12)) * Math.cos(TAU * Math.random());
 const cam = { n: 0, under: 0, tree: 0, treeFrames: 0, maxTurn: 0, turns: [], acc: [] };
@@ -25,11 +26,12 @@ function checkCam(shot, from, dir, putt, dist, pin) {
 function round(sk, stats) {
   const p = hole.pins[Math.floor(Math.random() * hole.pins.length)], pin = { x: p[0], z: -p[1] }, mph = 2 + Math.random() * 12, wa = Math.random() * TAU;
   const env = { pin, wind: { x: Math.sin(wa) * mph * .447, z: -Math.cos(wa) * mph * .447 } };
-  let b = { x: 0, z: 0, plug: false }, n = 0, putts = 0, time = 0;
-  while (n < 8) {
+  let b = { x: 0, z: 0, plug: false }, n = 0, putts = 0, time = 0, first = true;
+  while (n < MAX) {
     const s = c.surface(b.x, b.z), dist = Math.hypot(pin.x - b.x, pin.z - b.z), putt = s === S.GREEN || (s === S.FRINGE && dist < 14);
     let tx = pin.x, tz = pin.z, d = dist, i, shot;
-    if (!putt && dist > 245) { tx = hole.route[0][0]; tz = -hole.route[0][1]; const q = Math.hypot(tx - b.x, tz - b.z); if (q > 90) d = q; else { tx = pin.x; tz = pin.z; } }
+    const far = CLUBS[s === S.TEE ? 0 : 1].carry * lieEffect(s, 1, b.plug).power * YD, wet = !putt && dist > 130 && dist > far * .97 && [.86, .93, 1, 1.05].some((k) => c.surface(b.x + (pin.x - b.x) * far * k / dist, b.z + (pin.z - b.z) * far * k / dist) === S.WATER);
+    if (!putt && (dist > 245 || wet)) for (const r of first && LINE ? [LINE] : hole.route) { const q = Math.hypot(r[0] - b.x, -r[1] - b.z); if (q > 90 && Math.hypot(r[0] - pin.x, -r[1] - pin.z) < dist - 60) { tx = r[0]; tz = -r[1]; d = q; break; } } first = false;
     let aim = Math.atan2(tx - b.x, -(tz - b.z));
     if (putt) {
       // Good readers find the break; everyone misjudges pace and line a bit.
@@ -49,7 +51,7 @@ function round(sk, stats) {
     if (r.events.some((e) => e.type === 'lip')) stats.lips++; if (r.events.some((e) => e.type === 'pin')) stats.pin++;
     if (stats.cam && cam.n < 700) checkCam(r, b, [Math.sin(shot.a / 65536 * TAU), -Math.cos(shot.a / 65536 * TAU)], putt, dist, pin);
     time += r.path.length / 360 / (putt ? 1 : 1.32) + 3.2;
-    if (r.holed) break; n += r.penalty; b = r.end; if (n >= 8) n = 8;
+    if (r.holed) break; n += r.penalty; b = r.end; if (n >= MAX) n = MAX;
   }
   stats.score.push(n); stats.putts += putts; stats.time += time;
 }

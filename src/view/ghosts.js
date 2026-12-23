@@ -6,7 +6,8 @@ import { playHole } from '../sim/play.js';
 import { PLAYER } from '../ui/colors.js';
 
 const MAX = 8;
-export function buildGhosts(ground, course, R, tagBox) {
+export function buildGhosts(ground, R, tagBox) {
+  let course = null;
   const group = new THREE.Group(), geo = new THREE.SphereGeometry(R, 16, 12), rimGeo = new THREE.SphereGeometry(R * 1.3, 14, 10), p = new THREE.Vector3(), q = new THREE.Vector3();
   const pool = Array.from({ length: MAX }, () => {
     const ball = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ fog: false, toneMapped: false })), rim = new THREE.Mesh(rimGeo, new THREE.MeshBasicMaterial({ color: 0xfffaf0, side: THREE.BackSide, toneMapped: false, fog: false })), trail = buildTrail(), tag = document.createElement('div');
@@ -24,7 +25,8 @@ export function buildGhosts(ground, course, R, tagBox) {
   return {
     group,
     /** list: [{ name, color, shots, score }] for this hole. Anything whose shots don't add up to its score is left out. */
-    load(env, list, done = 0) {
+    load(where, env, list, done = 0) {
+      course = where;
       shotNo = done; flying = false; clock = 0;
       pool.forEach((g, i) => {
         const s = list[i]; g.on = !!s; g.legs = []; g.tag.classList.remove('show'); g.trail.mesh.visible = g.ball.visible = g.rim.visible = false; if (!s) return;

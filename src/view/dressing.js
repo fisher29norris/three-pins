@@ -2,30 +2,27 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../sim/dmath.js';
-
-const tint = (geo, color) => {
-  const g = geo.index ? geo.toNonIndexed() : geo, c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
-  g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g;
-};
-const box = (w, h, d, x, y, z, c, ry = 0, rx = 0) => tint(new THREE.BoxGeometry(w, h, d).rotateX(rx).rotateY(ry).translate(x, y, z), c);
-const rod = (r0, r1, h, x, y, z, c, seg = 8) => tint(new THREE.CylinderGeometry(r1, r0, h, seg).translate(x, y + h / 2, z), c);
+import { themeOf } from './themes.js';
+import { landmark } from './landmarks.js';
+import { tint, box, rod } from './parts.js';
 
 function sign(hole, yards) {
   const c = document.createElement('canvas'); c.width = 384; c.height = 256; const x = c.getContext('2d');
   x.fillStyle = '#17352b'; x.fillRect(0, 0, 384, 256); x.strokeStyle = '#f2b632'; x.lineWidth = 5; x.strokeRect(13, 13, 358, 230);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  const draw = () => {
+  const words = hole.name.split(' '), top = words[0] === 'The' ? ['The', words.slice(1).join(' ')] : words.length > 1 ? [words[0], words.slice(1).join(' ')] : ['', words[0]]; let no = 1;
+  const draw = (n) => {
+    if (n) no = n;
     x.fillStyle = '#17352b'; x.fillRect(20, 20, 344, 216); x.textAlign = 'center'; x.fillStyle = '#f6eedb';
-    x.font = '800 104px Bric, system-ui, sans-serif'; x.fillText('1', 82, 132); x.font = '750 40px Bric, system-ui, sans-serif'; x.textAlign = 'left'; x.fillText('The', 142, 82); x.fillText(hole.name.replace('The ', ''), 142, 126);
+    x.font = '800 104px Bric, system-ui, sans-serif'; x.fillText(String(no), 82, 132); x.font = '750 40px Bric, system-ui, sans-serif'; x.textAlign = 'left'; x.fillText(top[0], 142, 82, 210); x.fillText(top[1], 142, top[0] ? 126 : 106, 210);
     x.fillStyle = '#f2b632'; x.font = '700 34px Bric, system-ui, sans-serif'; x.textAlign = 'center'; x.fillText(`Par ${hole.par}   ${yards} yd`, 192, 204); t.needsUpdate = true;
   };
-  draw(); document.fonts?.load('800 40px Bric').then(draw).catch(() => {});
+  draw(); document.fonts?.load('800 40px Bric').then(() => draw()).catch(() => {}); t.number = draw;
   return t;
 }
 
 export function buildDressing(course, terrain, uniforms, yards) {
-  const group = new THREE.Group(), h = terrain.meshHeight, tee = course.def.tee, R = rng(31);
+  const group = new THREE.Group(), h = terrain.meshHeight, tee = course.def.tee, R = rng(31), look = themeOf(course.def), dress = look.dress;
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const put = (geo, x, d, ry, s = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, h(x, -d), -d); m.rotation.y = ry; m.scale.setScalar(s); m.castShadow = true; m.receiveShadow = true; group.add(m); return m; };
   const wood = '#7a5434', dark = '#4c3320', cream = '#e9dfc6';
@@ -50,7 +47,7 @@ export function buildDressing(course, terrain, uniforms, yards) {
     for (let i = 0; i <= 4; i++) stakes.push([cx + tx * len * (i / 4 - 0.5), cd + td * len * (i / 4 - 0.5), i]);
     for (let i = 0; i < n; i++) { const u = (i + 0.5 + (R() - 0.5) * 0.7) / n - 0.5, o = 0.9 + (i % depth) * 0.85 + R() * 0.3, x = cx + tx * len * u + (px / l) * o, d = cd + td * len * u + (pd / l) * o; if (course.trees.every((t) => Math.hypot(t.x - x, -t.z - d) > 1.3) && course.sd.sand(x, d) > 1) spots.push([x, d]); }
   };
-  row(49, 424, 0.05, 19, 24, 3); row(26, 409, 1.15, 13, 13, 2); row(84, 402, 1.75, 13, 12, 2);
+  for (const q of dress.rows) row(...q);
   const skin = ['#f1c7a3', '#c98f64', '#8a5a3b', '#e6b48c', '#5d3b28'], shirts = ['#f0583a', '#f6eedb', '#2f7f86', '#f2b632', '#3d5a80', '#d9e4dc', '#8c3b4a', '#6d8f4e'], hats = ['#f6eedb', '#17352b', '#f0583a', '#d8c08a'];
   const part = (geo, kind, arm = 0) => { const q = geo.index ? geo.toNonIndexed() : geo, n = q.attributes.position.count; q.deleteAttribute('uv'); q.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(n).fill(kind), 1)); q.setAttribute('aArm', new THREE.BufferAttribute(new Float32Array(n).fill(arm), 1)); return q; };
   // Two builds of the same figure: a rounded one for close by and a simple one for across the hole.
@@ -101,12 +98,15 @@ export function buildDressing(course, terrain, uniforms, yards) {
   /* A few birds a long way off, and ducks on the pond. */
   const wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.35, 0, 0, 0.3, 1.1, 0, 0.12, 0, 0, 0.3, 0, 0, -0.35, -1.1, 0, 0.12], 3));
   const bm = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uT: uniforms.time }, vertexShader: 'uniform float uT; void main(){ vec3 p = position; float id = float(gl_InstanceID); float a = uT * .045 + id * .03 + sin(id * 7.) * .02, r = 150. + sin(id * 3.) * 9., f = sin(uT * 7. + id * 2.) * smoothstep(-.2, .5, sin(uT * .6 + id)); p.y += abs(p.x) * f * .6; float c = cos(a), s = sin(a); vec3 w = vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c) * 1.25; w += vec3(20. + c * r, 46. + sin(id * 5.) * 4., -260. - s * r); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }', fragmentShader: 'void main(){ gl_FragColor = vec4(.16, .2, .2, 1.); }' });
-  const birds = new THREE.InstancedMesh(wing, bm, 9); birds.frustumCulled = false; group.add(birds);
+  if (look.birds) { const birds = new THREE.InstancedMesh(wing, bm, 9); birds.frustumCulled = false; group.add(birds); }
   const ducks = new THREE.Group(), dg = mergeGeometries([tint(new THREE.SphereGeometry(0.2, 12, 8).scale(0.8, 0.62, 1.35).translate(0, 0.08, 0), '#8b7355'), tint(new THREE.ConeGeometry(0.09, 0.22, 8).rotateX(-2.1).translate(0, 0.17, 0.28), '#3b3228'), tint(new THREE.CylinderGeometry(0.045, 0.06, 0.17, 8).translate(0, 0.24, -0.2), '#efe7d2'), tint(new THREE.SphereGeometry(0.085, 10, 8).translate(0, 0.35, -0.22), '#1f5a45'), tint(new THREE.BoxGeometry(0.05, 0.022, 0.1).translate(0, 0.335, -0.33), '#f2b632')]);
-  const w = course.def.water[0]; if (w) for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(dg, mat); m.scale.setScalar(i ? 0.9 : 1.05); ducks.add(m); } group.add(ducks);
+  const w = look.ducks && course.def.water[0]; if (w) for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(dg, mat); m.scale.setScalar(i ? 0.9 : 1.05); ducks.add(m); } group.add(ducks);
+  const mark = landmark(course, h, uniforms, look); if (mark) group.add(mark.group);
   return {
-    group, crowd: [crowd, blobs, rp], cheer, spots,
+    group, crowd: [crowd, blobs, rp], cheer, spots, number: tex.number, mark,
+    dispose() { group.traverse((m) => { if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose(); if (m.isInstancedMesh) m.dispose(); }); tex.dispose(); for (const g of figures) g.dispose(); },
     update(t, cam) {
+      if (mark && mark.update) mark.update(t, cam);
       if (cam) crowd.geometry = figures[around.center.distanceTo(cam) - around.radius > 45 ? 1 : 0];
       ducks.children.forEach((m, i) => { const a = t * 0.02 + i * 0.09 + Math.sin(t * 0.13 + i * 2) * 0.03, x = w.x - 9 + Math.cos(a) * 9 + i * 0.6, z = -w.d + 20 + Math.sin(a) * 20; m.position.set(x, course.def.waterLevel + Math.sin(t * 1.3 + i) * 0.012, z); m.rotation.y = -a + Math.PI; });
     },

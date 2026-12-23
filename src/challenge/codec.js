@@ -28,6 +28,7 @@ function toText(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 3) {
 function fromText(s) {
   const out = []; let v = 0, n = 0;
   for (const c of s) { const i = AZ.indexOf(c); if (i < 0) bad('odd character'); v = ((v << 6) | i) & 0xffffff; n += 6; if (n >= 8) { n -= 8; out.push((v >> n) & 255); } }
+  if (v & ((1 << n) - 1)) bad('loose ends');
   return Uint8Array.from(out);
 }
 
