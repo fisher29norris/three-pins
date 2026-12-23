@@ -12,7 +12,7 @@ const oak = {
   // Trees: bark dark and light, solid core dark and light, leaves low and high in the crown.
   trees: { bark: ['#3a2a1c', '#6d5239'], pine: ['#16300f', '#2c4f20', '#44733a', '#6d9246'], round: ['#20391a', '#4d7428', '#356329', '#6a9840'], oak: ['#33431a', '#74792c', '#48642a', '#948f35'] },
   turning: [0.16, 0.35], // how many round trees have begun to turn, and how far
-  backdrop: { pine: 0.7, count: 340, hills: [26, 16] }, plants: { reeds: 1, tall: 1, shrubs: 1, shrub: ['#13240d', '#2f4c1b', '#4d7a2c'], tallTint: '#8d9150' }, birds: true, ducks: true,
+  backdrop: { pine: 0.7, count: 340, hills: [26, 16] }, plants: { reeds: 1, tall: 1, shrubs: 1, shrub: ['#13240d', '#2f4c1b', '#4d7a2c'], tallTint: '#8d9150' }, birds: { color: [0.05, 0.07, 0.08], n: 7, r: 60, at: [10, 48, 350] }, ducks: true,
   // Spectators: rows of [x, d, angle, length, people, deep].
   dress: { rows: [[49, 424, 0.05, 19, 24, 3], [26, 409, 1.15, 13, 13, 2], [84, 402, 1.75, 13, 12, 2]] },
   // Fly-over after the green: camera and look-at points [x, height, z]. title: what the start screen circles.
@@ -23,15 +23,15 @@ const make = (o) => { const t = { ...oak, ...o }; for (const k of ['turf', 'wate
 
 /* Dusk on a lake: the sun has just gone behind the far trees and the lanterns are lit. */
 const lantern = make({
-  sun: [-0.5, 0.2, -0.84], sunColor: [1, 0.5, 0.32], sunPower: 2.6, skyLight: 0x9a94d8, groundLight: 0x4a4668, fill: 2.1, exposure: 1.02,
+  sun: [-0.5, 0.2, -0.84], sunColor: [1, 0.5, 0.32], sunPower: 2.6, skyLight: 0x9a94d8, groundLight: 0x5a5478, fill: 2.9, exposure: 1.02,
   horizon: [0.95, 0.5, 0.42], glow: [1.75, 0.66, 0.26], mid: [0.33, 0.25, 0.5], top: [0.045, 0.06, 0.2], halo: [1, 0.5, 0.26],
   cloudLo: [0.3, 0.22, 0.38], cloudHi: [0.95, 0.48, 0.46], cloudSun: [1.7, 0.75, 0.38], wisp: [0.95, 0.5, 0.52], clouds: 0.8, stars: 1.5, disc: 0.5, fog: 0.0016, mist: 0.55, mistTop: 7,
-  turf: { roughLo: [0.04, 0.095, 0.05], roughHi: [0.075, 0.15, 0.065], dry: [0.12, 0.13, 0.08], fairLo: [0.075, 0.185, 0.07], fairHi: [0.13, 0.27, 0.1], greenLo: [0.13, 0.31, 0.115], greenHi: [0.19, 0.4, 0.15], teeLo: [0.08, 0.2, 0.07], teeHi: [0.13, 0.28, 0.1], fringe: [0.1, 0.23, 0.08], sand: [0.82, 0.66, 0.52], bank: [0.07, 0.06, 0.05], rock: [0.2, 0.18, 0.2], rockLo: [0.08, 0.07, 0.09] },
+  turf: { roughLo: [0.05, 0.12, 0.065], roughHi: [0.1, 0.195, 0.09], dry: [0.12, 0.13, 0.08], fairLo: [0.075, 0.185, 0.07], fairHi: [0.13, 0.27, 0.1], greenLo: [0.13, 0.31, 0.115], greenHi: [0.19, 0.4, 0.15], teeLo: [0.08, 0.2, 0.07], teeHi: [0.13, 0.28, 0.1], fringe: [0.1, 0.23, 0.08], sand: [0.82, 0.66, 0.52], bank: [0.07, 0.06, 0.05], rock: [0.2, 0.18, 0.2], rockLo: [0.08, 0.07, 0.09] },
   water: { deep: [0.012, 0.018, 0.05], shallow: [0.05, 0.05, 0.07], foam: 0.16 },
   trees: { pine: ['#0d1f1a', '#1c3a2c', '#2b5540', '#4a7450'], round: ['#152a22', '#335239', '#2a5038', '#557a4a'], oak: ['#5a2440', '#a84f72', '#c0567f', '#ffb3c9'], bark: ['#2a1d1c', '#58403c'] }, turning: [0, 0],
   plants: { reeds: 0.7, tall: 0.6, shrubs: 0.8, shrub: ['#0f211a', '#24402c', '#3a6240'], tallTint: '#6b7a58' }, birds: false, ducks: false,
   dress: { rows: [[-42, 206, -0.35, 22, 20, 3], [46, 212, 0.4, 20, 18, 3]] },
-  fly: [[[46, 20, -104], [4, 2, -150]], [[14, 17, -44], [4, 2, -140]]], title: { x: 3, y: 1, d: 152, r: 52, h: 7, up: 9, turn: 0.3 },
+  fly: [[[46, 20, -104], [4, 2, -150]], [[14, 17, -44], [4, 2, -140]]], sight: [-19, 206], title: { x: 3, y: 1, d: 152, r: 52, h: 7, up: 9, turn: 0.3 },
 });
 
 /* A crisp autumn morning: gold and scarlet woods, mist lying in the gorge. */
@@ -54,9 +54,9 @@ const salt = make({
   cloudLo: [0.74, 0.82, 0.9], cloudHi: [1.25, 1.24, 1.2], cloudSun: [1.3, 1.25, 1.1], clouds: 1, fog: 0.0009, mist: 0.12, mistTop: 6,
   turf: { roughLo: [0.15, 0.17, 0.055], roughHi: [0.27, 0.265, 0.1], dry: [0.4, 0.34, 0.16], fairLo: [0.14, 0.25, 0.075], fairHi: [0.215, 0.33, 0.105], fringe: [0.165, 0.28, 0.08], greenLo: [0.18, 0.345, 0.115], greenHi: [0.245, 0.42, 0.15], sand: [0.95, 0.84, 0.64], earth: [0.3, 0.25, 0.14], bank: [0.72, 0.6, 0.42], rock: [0.5, 0.45, 0.38], rockLo: [0.25, 0.22, 0.19] },
   water: { deep: [0.006, 0.1, 0.22], shallow: [0.06, 0.32, 0.34], foam: 1.1, shine: 0.13 }, land: [0.2, 0.8, 2.1, 9999], blades: 1.35,
-  backdrop: { count: 0, hills: [9, 7] }, plants: { reeds: 0, tall: 4, shrubs: 0, tallTint: '#c2b272' }, ducks: false,
+  backdrop: { count: 0, hills: [9, 7] }, plants: { reeds: 0, tall: 4, shrubs: 0, tallTint: '#c2b272' }, birds: { color: [0.95, 0.96, 0.98], n: 9, r: 42, at: [70, 26, 400] }, ducks: false,
   dress: { rows: [[2, 384, -0.5, 18, 18, 3], [30, 392, 0.1, 16, 16, 2]] },
-  fly: [[[-26, 40, -262], [46, 0, -372]], [[-10, 34, -70], [30, 0, -260]]], title: { x: 44, y: 3, d: 384, r: 66, h: 12, up: 9, turn: -0.33 },
+  fly: [[[-26, 40, -262], [46, 0, -372]], [[-10, 34, -70], [30, 0, -260]]], sight: [76, 452], title: { x: 44, y: 3, d: 384, r: 66, h: 12, up: 9, turn: -0.33 },
 });
 
 /* Late afternoon in the desert: everything glows red. */
@@ -68,9 +68,9 @@ const copper = make({
   turf: { roughLo: [0.36, 0.145, 0.07], roughHi: [0.52, 0.235, 0.115], dry: [0.44, 0.3, 0.13], fairLo: [0.11, 0.24, 0.06], fairHi: [0.18, 0.33, 0.085], sand: [0.95, 0.72, 0.5], earth: [0.24, 0.1, 0.05], bank: [0.2, 0.09, 0.05], rock: [0.62, 0.235, 0.11], rockLo: [0.27, 0.085, 0.045] },
   water: { deep: [0.005, 0.09, 0.1], shallow: [0.09, 0.2, 0.16], foam: 0.4 }, land: [0.13, 1, 0.5, 9999], blades: 0.3, strata: 0.75,
   trees: { cactus: ['#2f4a26', '#6f8c4a', '#6f8c4a', '#8aa45a'], juniper: scrub, pine: scrub, round: scrub, oak: scrub, bark: ['#4a3424', '#8a6a4c'] }, turning: [0, 0],
-  backdrop: { pine: 0.5, count: 120, hills: [16, 9] }, plants: { reeds: 0.3, tall: 0.5, shrubs: 1.4, shrub: ['#38401f', '#6d7040', '#98975a'], tallTint: '#c9a45e' }, ducks: false,
+  backdrop: { pine: 0.5, count: 120, hills: [16, 9] }, plants: { reeds: 0.3, tall: 0.5, shrubs: 1.4, shrub: ['#38401f', '#6d7040', '#98975a'], tallTint: '#c9a45e' }, birds: { color: [0.08, 0.04, 0.03], n: 3, r: 34, at: [-10, 52, 214] }, ducks: false,
   dress: { rows: [[-34, 196, -0.9, 16, 16, 3], [36, 190, 0.9, 14, 14, 2]] },
-  fly: [[[60, 30, -110], [6, 4, -168]], [[16, 48, -30], [4, 6, -150]]], title: { x: 4, y: 4, d: 182, r: 58, h: 9, up: 11, turn: 0.25 },
+  fly: [[[60, 30, -110], [6, 4, -168]], [[16, 48, -30], [4, 6, -150]]], sight: [4, 246], title: { x: 4, y: 4, d: 182, r: 58, h: 9, up: 11, turn: 0.25 },
 });
 
 /* First sun on the peaks, cold clear air. */
@@ -81,9 +81,9 @@ const snow = make({
   turf: { roughLo: [0.05, 0.125, 0.045], roughHi: [0.105, 0.195, 0.065], dry: [0.19, 0.2, 0.09], sand: [0.92, 0.88, 0.8], bank: [0.26, 0.25, 0.24], rock: [0.36, 0.37, 0.4], rockLo: [0.15, 0.155, 0.175] },
   water: { deep: [0.004, 0.13, 0.17], shallow: [0.07, 0.36, 0.36], foam: 0.4 }, land: [0.36, 0.8, 0.7, 9999],
   trees: { pine: ['#142a1e', '#29462f', '#35604a', '#6b9166'], round: ['#4e4a14', '#8f7f28', '#a58a24', '#e8c645'] }, turning: [0, 0],
-  backdrop: { pine: 0.96, count: 420, hills: [38, 26] }, plants: { reeds: 0.25, tall: 0.8, shrubs: 0.7, tallTint: '#93a05c' }, ducks: false,
+  backdrop: { pine: 0.96, count: 420, hills: [38, 26] }, plants: { reeds: 0.25, tall: 0.8, shrubs: 0.7, tallTint: '#93a05c' }, birds: { color: [0.06, 0.07, 0.09], n: 4, r: 55, at: [70, 58, 330] }, ducks: false,
   dress: { rows: [[132, 455, -0.1, 20, 20, 3], [164, 420, 1.2, 15, 15, 2]] },
-  fly: [[[70, 46, -300], [60, 0, -372]], [[8, 34, -70], [10, 2, -250]]], title: { x: 60, y: 2, d: 330, r: 84, h: 16, up: 16, turn: 0.15 },
+  fly: [[[70, 46, -300], [60, 0, -372]], [[8, 34, -70], [10, 2, -250]]], sight: [215, 1120], title: { x: 60, y: 2, d: 330, r: 84, h: 16, up: 16, turn: 0.15 },
 });
 
 export const THEMES = { 'old-oak': oak, 'lantern-island': lantern, 'redleaf-river': redleaf, 'salt-wind': salt, 'copper-canyon': copper, snowline: snow };

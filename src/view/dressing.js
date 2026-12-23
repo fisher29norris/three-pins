@@ -96,9 +96,14 @@ export function buildDressing(course, terrain, uniforms, yards) {
   const rp = new THREE.Mesh(mergeGeometries(rope), mat); rp.frustumCulled = false; group.add(rp);
 
   /* A few birds a long way off, and ducks on the pond. */
-  const wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.35, 0, 0, 0.3, 1.1, 0, 0.12, 0, 0, 0.3, 0, 0, -0.35, -1.1, 0, 0.12], 3));
-  const bm = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uT: uniforms.time }, vertexShader: 'uniform float uT; void main(){ vec3 p = position; float id = float(gl_InstanceID); float a = uT * .045 + id * .03 + sin(id * 7.) * .02, r = 150. + sin(id * 3.) * 9., f = sin(uT * 7. + id * 2.) * smoothstep(-.2, .5, sin(uT * .6 + id)); p.y += abs(p.x) * f * .6; float c = cos(a), s = sin(a); vec3 w = vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c) * 1.25; w += vec3(20. + c * r, 46. + sin(id * 5.) * 4., -260. - s * r); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }', fragmentShader: 'void main(){ gl_FragColor = vec4(.16, .2, .2, 1.); }' });
-  if (look.birds) { const birds = new THREE.InstancedMesh(wing, bm, 9); birds.frustumCulled = false; group.add(birds); }
+  if (look.birds) {
+    // Slim body, and wings that bend in the middle. look.birds: color, how many, radius of their circle, center.
+    const { color, n, r, at } = look.birds, half = [0, 0, -0.2, 0, 0, 0.16, 0.6, 0, -0.22, 0.6, 0, -0.22, 0, 0, 0.16, 0.62, 0, 0.02, 0.6, 0, -0.22, 0.62, 0, 0.02, 1.35, 0, 0.16], both = [...half, ...half.map((v, i) => (i % 3 ? v : -v)), -0.09, 0.02, -0.3, 0.09, 0.02, -0.3, 0, 0.02, -0.55, -0.09, 0.02, -0.3, 0, 0.02, 0.5, 0.09, 0.02, -0.3], wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute(both, 3));
+    const bm = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uT: uniforms.time, uC: { value: new THREE.Color(...color) }, uAt: { value: new THREE.Vector4(at[0], at[1], -at[2], r) } }, vertexShader: `uniform float uT; uniform vec4 uAt; varying float vS; void main(){ vec3 p = position; float id = float(gl_InstanceID), a = uT * 6.5 / uAt.w + id * 1.7 + sin(id * 7.) * .4, r = uAt.w * (.8 + .3 * fract(id * .37)), beat = smoothstep(-.1, .5, sin(uT * .6 + id * 2.)), f = sin(uT * 7. + id * 2.) * beat; float x = abs(p.x);
+      p.y += min(x, .6) * (f * .75 + .22) + max(0., x - .6) * (sin(uT * 7. + id * 2. - .9) * beat * .8 - .12); vS = .8 + .2 * p.y + .1 * f; float c = cos(a), s = sin(a), roll = -.35; p.xy = mat2(cos(roll), sin(roll), -sin(roll), cos(roll)) * p.xy;
+      vec3 w = vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c) * 1.1 + uAt.xyz + vec3(c * r, sin(id * 5.) * 5. + sin(uT * .2 + id) * 2., -s * r); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`, fragmentShader: 'uniform vec3 uC; varying float vS; void main(){ gl_FragColor = vec4(uC * vS, 1.);\n#include <colorspace_fragment>\n}' });
+    const birds = new THREE.InstancedMesh(wing, bm, n); birds.frustumCulled = false; group.add(birds);
+  }
   const ducks = new THREE.Group(), dg = mergeGeometries([tint(new THREE.SphereGeometry(0.2, 12, 8).scale(0.8, 0.62, 1.35).translate(0, 0.08, 0), '#8b7355'), tint(new THREE.ConeGeometry(0.09, 0.22, 8).rotateX(-2.1).translate(0, 0.17, 0.28), '#3b3228'), tint(new THREE.CylinderGeometry(0.045, 0.06, 0.17, 8).translate(0, 0.24, -0.2), '#efe7d2'), tint(new THREE.SphereGeometry(0.085, 10, 8).translate(0, 0.35, -0.22), '#1f5a45'), tint(new THREE.BoxGeometry(0.05, 0.022, 0.1).translate(0, 0.335, -0.33), '#f2b632')]);
   const w = look.ducks && course.def.water[0]; if (w) for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(dg, mat); m.scale.setScalar(i ? 0.9 : 1.05); ducks.add(m); } group.add(ducks);
   const mark = landmark(course, h, uniforms, look); if (mark) group.add(mark.group);
@@ -139,17 +144,19 @@ export function buildMarks(ground) {
 
 /** Paper confetti for the moments worth keeping. Falls entirely on the graphics chip. */
 export function buildConfetti() {
-  const N = 220, g = new THREE.InstancedBufferGeometry(), b = new THREE.PlaneGeometry(0.1, 0.06), a = new Float32Array(N * 4), R = rng(17); for (let i = 0; i < a.length; i++) a[i] = R();
+  const N = 620, g = new THREE.InstancedBufferGeometry(), b = new THREE.PlaneGeometry(0.1, 0.06), a = new Float32Array(N * 4), R = rng(17); for (let i = 0; i < a.length; i++) a[i] = R();
   g.index = b.index; g.setAttribute('position', b.attributes.position); g.setAttribute('aR', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = N;
-  const u = { uAge: { value: 0 }, uAt: { value: new THREE.Vector3() }, uW: { value: new THREE.Vector2() } };
+  const u = { uAge: { value: 0 }, uAt: { value: new THREE.Vector3() }, uW: { value: new THREE.Vector2() }, uRain: { value: 0 } };
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: u,
-    vertexShader: `attribute vec4 aR; uniform float uAge; uniform vec3 uAt; uniform vec2 uW; varying vec3 vC; void main(){ float t = max(0., uAge - aR.w * .35), k = 1. - exp(-t * 2.2), an = aR.x * 6.283, s = aR.y > .5 ? 1. : -1.;
+    vertexShader: `attribute vec4 aR; uniform float uAge; uniform vec3 uAt; uniform vec2 uW; uniform float uRain; varying vec3 vC; void main(){ float t = max(0., uAge - aR.w * .35), k = 1. - exp(-t * 2.2), an = aR.x * 6.283, s = aR.y > .5 ? 1. : -1.;
       vec3 p = uAt + vec3(s * 2.6, 0., 0.) + vec3(cos(an) * 1.5 - s * 1.5, 2.6 + aR.z * 2.4, sin(an) * 1.7) * k; p.y -= .62 * t * smoothstep(.2, 1.2, t) * (.7 + aR.y * .6); p.xz += uW * t * .12 + vec2(sin(t * 3. + an), cos(t * 2.6 + an)) * .14;
+      // For a hole in one it keeps raining down, in a wide ring round the flag.
+      float fell = t * (1. + aR.y * .9) - aR.w * 5.; if (uRain > .5 && aR.w > .3) { float hh = 8.5, ra = 1.2 + sqrt(aR.z) * 9.; p = uAt + vec3(cos(an) * ra, hh - mod(max(fell, 0.), hh), sin(an) * ra); p.xz += uW * .05 * (hh - p.y + uAt.y) + vec2(sin(t * 2.2 + an * 3.), cos(t * 1.9 + an * 5.)) * .3; if (fell < 0.) p.y = -99.; }
       float r = t * (5. + aR.z * 7.) + an, q = t * (3. + aR.x * 5.); vec3 v = position * smoothstep(0., .1, t); v = vec3(v.x * cos(r) - v.y * sin(r), v.x * sin(r) + v.y * cos(r), 0.); v = vec3(v.x * cos(q), v.y, v.x * sin(q));
-      if (p.y < uAt.y + .02) { p.y = uAt.y + .02; v = vec3(position.x, 0., position.y); }
+      if (uRain < .5 && p.y < uAt.y + .02) { p.y = uAt.y + .02; v = vec3(position.x, 0., position.y); }
       vC = (aR.x < .28 ? vec3(.88, .1, .04) : aR.x < .55 ? vec3(.9, .47, .03) : aR.x < .78 ? vec3(.9, .85, .7) : vec3(.03, .22, .24)) * (.75 + .4 * abs(sin(r + q)));
       gl_Position = projectionMatrix * viewMatrix * vec4(p + v, 1.); }`,
     fragmentShader: 'varying vec3 vC; void main(){ gl_FragColor = vec4(vC, 1.);\n#include <colorspace_fragment>\n}' }));
   mesh.frustumCulled = false; mesh.visible = false;
-  return { mesh, fire(p, wind) { u.uAge.value = 0; u.uAt.value.copy(p); u.uW.value.copy(wind); mesh.visible = true; }, update(dt) { if (mesh.visible && (u.uAge.value += dt) > 9) mesh.visible = false; } };
+  return { mesh, fire(p, wind, rain = false) { g.instanceCount = rain ? N : 220; u.uRain.value = rain ? 1 : 0; u.uAge.value = 0; u.uAt.value.copy(p); u.uW.value.copy(wind); mesh.visible = true; }, update(dt) { if (mesh.visible && (u.uAge.value += dt) > 9 && !u.uRain.value) mesh.visible = false; } };
 }

@@ -4,12 +4,24 @@ import { vsPar } from '../challenge/round.js';
 
 export const PIC_W = 1080, PIC_H = 1350;
 const INK = '#17352b', CREAM = '#f6eedb', SOFT = '#4a6357';
+const pen = (x) => ({
+  box(X, Y, W, H, r, fill, line) { x.beginPath(); x.roundRect ? x.roundRect(X, Y, W, H, r) : x.rect(X, Y, W, H); if (fill) { x.fillStyle = fill; x.fill(); } if (line) { x.lineWidth = line; x.strokeStyle = INK; x.stroke(); } },
+  type(s, px, X, Y, fill = INK, align = 'left', weight = 800, max) { x.font = `${weight} ${px}px Bric, system-ui, sans-serif`; x.textAlign = align; x.textBaseline = 'alphabetic'; x.fillStyle = fill; max ? x.fillText(s, X, Y, max) : x.fillText(s, X, Y); },
+  photo(p) { const k = Math.max(PIC_W / p.width, PIC_H / p.height); x.imageSmoothingQuality = 'high'; x.drawImage(p, (PIC_W - p.width * k) / 2, (PIC_H - p.height * k) / 2, p.width * k, p.height * k); },
+});
+/** The hole-in-one picture. o: { photo, name, hole, facts [[value, label]] } */
+export function drawAce(o) {
+  const c = document.createElement('canvas'); c.width = PIC_W; c.height = PIC_H; const x = c.getContext('2d'), { box, type, photo } = pen(x); photo(o.photo);
+  x.save(); x.translate(PIC_W / 2, 0); x.rotate(-0.045); x.textAlign = 'center'; x.font = '800 290px Bric, system-ui, sans-serif'; x.lineJoin = 'round';
+  for (const [s, y] of [['Hole', 285], ['in one', 520]]) { x.strokeStyle = INK; x.lineWidth = 30; x.strokeText(s, 0, y + 14); x.strokeText(s, 0, y); } for (const [s, y] of [['Hole', 285], ['in one', 520]]) { x.fillStyle = CREAM; x.fillText(s, 0, y); } x.restore();
+  box(60, 1022, 960, 270, 44, INK); box(60, 1010, 960, 270, 44, '#f2b632', 5); type(o.name ? `${o.name} \u00b7 ${o.hole}` : o.hole, 46, 540, 1078, INK, 'center', 750, 880);
+  o.facts.forEach(([a, b], i) => { const X = 220 + i * 320; type(a, 62, X, 1174, INK, 'center', 800, 300); type(b, 32, X, 1220, INK, 'center', 600); }); type('Three Pins', 28, 540, 1262, INK, 'center', 750);
+  return c;
+}
 /** o: { photo (canvas), rows from standings(), pars [], par, mine [ids], url } */
 export function drawPicture(o) {
   const c = document.createElement('canvas'); c.width = PIC_W; c.height = PIC_H; const x = c.getContext('2d');
-  const box = (X, Y, W, H, r, fill, line) => { x.beginPath(); x.roundRect ? x.roundRect(X, Y, W, H, r) : x.rect(X, Y, W, H); if (fill) { x.fillStyle = fill; x.fill(); } if (line) { x.lineWidth = line; x.strokeStyle = INK; x.stroke(); } };
-  const type = (s, px, X, Y, fill = INK, align = 'left', weight = 800, max) => { x.font = `${weight} ${px}px Bric, system-ui, sans-serif`; x.textAlign = align; x.textBaseline = 'alphabetic'; x.fillStyle = fill; max ? x.fillText(s, X, Y, max) : x.fillText(s, X, Y); };
-  const p = o.photo, k = Math.max(PIC_W / p.width, PIC_H / p.height); x.imageSmoothingQuality = 'high'; x.drawImage(p, (PIC_W - p.width * k) / 2, (PIC_H - p.height * k) / 2, p.width * k, p.height * k);
+  const { box, type, photo } = pen(x); photo(o.photo);
   // Name plate
   const flags = [['#f0583a', 0, 22], ['#f2b632', 34, 0], ['#2f7f86', 68, 30]]; box(60, 60, 500, 132, 28, CREAM, 5);
   for (const [f, dx, dy] of flags) { x.strokeStyle = INK; x.lineWidth = 6; x.lineCap = 'round'; x.beginPath(); x.moveTo(98 + dx, 166); x.lineTo(98 + dx, 88 + dy * 0.7); x.stroke(); x.fillStyle = f; x.beginPath(); x.moveTo(101 + dx, 86 + dy * 0.7); x.lineTo(127 + dx, 97 + dy * 0.7); x.lineTo(101 + dx, 109 + dy * 0.7); x.fill(); }

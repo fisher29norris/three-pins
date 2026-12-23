@@ -1,0 +1,12 @@
+// Finds a shot that goes in from the tee, plays it for real, and pictures the celebration. ace.mjs <holes> [WxH]
+import { open } from './play.mjs'; import { buildCourse } from '../src/sim/course.js'; import { HOLES } from '../src/sim/holes/index.js'; import { conditions, playHoleNow, teeBall } from '../src/sim/play.js'; import { CLUBS } from '../src/sim/clubs.js'; import { drawHole } from '../src/challenge/round.js'; import { rng } from '../src/sim/dmath.js';
+const size = (process.argv[3] || '390x844').split('x').map(Number);
+for (const h of (process.argv[2] || '1,4').split(',').map(Number)) {
+  const def = HOLES[h], course = buildCourse(def), env = conditions(def, drawHole(rng(7), h)), b = teeBall(def), d = Math.hypot(env.pin.x - b.x, env.pin.z - b.z), a0 = Math.round((Math.atan2(env.pin.x - b.x, b.z - env.pin.z) / 6.283185) * 65536); let win = null, best = 99;
+  const club = CLUBS.findIndex((c, i) => c.carry < d * (h === 4 ? 0.98 : 1.06) && i > 2);
+  search: for (let p = 1000; p > 820; p -= 6) for (let q = -900; q <= 900; q += 30) { const s = { c: club, a: a0 + q, p, k: 0, s: 0 }, r = playHoleNow(course, env, [s]); if (r.holed) { win = s; break search; } best = Math.min(best, Math.hypot(r.ball.x - env.pin.x, r.ball.z - env.pin.z)); }
+  if (!win) { console.log(def.name, 'none found, closest', best.toFixed(2)); continue; } console.log(def.name, CLUBS[club].name, JSON.stringify(win));
+  const g = await open({ params: `manual&seed=7&hole=${h}&at=${def.tee.x},${def.tee.d}`, size, dpr: +process.env.DPR || 2 }); await g.page.evaluate((h) => { localStorage.setItem('tp.taught', 31); __tp.store.saveMe({ ...__tp.store.me(), name: 'Sam' }); __tp.flow.G.free(h); }, h);
+  await g.until('aim'); await g.page.evaluate((s) => __tp.shoot(s), win); await g.until('rest'); await g.run(0.4); await g.snap(`ace${h}-in`); console.log(await g.until('ace', 5), await g.page.evaluate(() => __tp.s.strokes)); await g.run(3.5); await g.page.waitForTimeout(800); await g.snap(`ace${h}`);
+  await g.page.click('#ePic'); await g.page.waitForTimeout(500); const url = await g.page.evaluate(() => document.getElementById('pImg').src); (await import('node:fs')).writeFileSync(`shots/ace${h}-pic.jpg`, Buffer.from(url.split(',')[1], 'base64')); await g.page.click('#pClose'); await g.page.waitForTimeout(400); await g.page.click('#eGo'); await g.run(1); await g.page.waitForTimeout(500); await g.snap(`ace${h}-card`); await g.close();
+}

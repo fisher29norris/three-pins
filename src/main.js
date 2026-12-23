@@ -24,6 +24,7 @@ import { decode, roundKey, standings } from './challenge/codec.js';
 import { newRound, drawHole, turn, endHole } from './challenge/round.js';
 import * as store from './challenge/store.js';
 import { createFlow } from './flow.js';
+import { drawAce } from './ui/picture.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -580,7 +581,7 @@ function finish() {
   if (shot.holed) {
     const n = strokes === 1 ? 'Hole in one' : NAMES[strokes - hole.par] || `${strokes} shots`;
     toast(n, `${strokes} on a par ${hole.par}`, strokes <= hole.par ? 'gold' : '', 2100); if (strokes <= hole.par) sfx.good();
-    if (strokes < hole.par) { tmp.copy(pinObj.group.position); confetti.fire(tmp, uniforms.wind.value); buzz([20, 50, 20, 50, 60]); }
+    if (strokes < hole.par) { tmp.copy(pinObj.group.position); confetti.fire(tmp, uniforms.wind.value, strokes === 1); buzz(strokes === 1 ? [30, 60, 30, 60, 30, 60, 120] : [20, 50, 20, 50, 60]); }
     setState('rest'); return;
   }
   if (strokes >= max) { strokes = max; toast('Pick it up', `${max} is the most you can score here`, '', 2100); setState('rest'); return; }
@@ -590,7 +591,17 @@ function finish() {
   else if (shot.putt) { if (shot.events.some((e) => e.type === 'lip')) toast('Lipped out', far, 'bad', 1300); else toast(far, '', '', 1100); } else toast(shot.plug || ball.plug ? 'Plugged' : SURFACE_NAME[s], `${yards(Math.hypot(ball.x - before.x, ball.z - before.z))} yd · ${far}`, '', 1500);
   setState('rest');
 }
-const LINES = { '-3': 'You will be telling people about that one for years.', '-2': 'Two under. The gallery is still clapping.', '-1': 'One under. Beautifully played.', 0: 'Solid golf. Birdie is out there.', 1: 'One over. One better swing does it.', 2: 'Two over. The left side of the fairway is the safe one.' };
+/** Which side of the flag to stand on, so the hole's landmark is behind it. */
+function sightline() { const g = pinObj.group.position, q = themeOf(hole).sight; return q ? Math.atan2(g.x - q[0], g.z + q[1]) : Math.atan2(hole.tee.x - g.x, -hole.tee.d - g.z); }
+/** The one to screenshot: the flag, the view behind it and a sky full of paper. */
+function ace() {
+  const g = pinObj.group.position, l = log[0]; orbitPin = true; cut = true; titleT = 0.02; around = sightline();
+  const me = run ? run.players[seat.who].name : store.me().name; aceCard = { name: me, hole: hole.name, facts: [[`${yards(Math.hypot(shot.from.x - pin.x, shot.from.z - pin.z))} yd`, 'Distance'], [CLUBS[l.c].name, 'Club'], [`${Math.round(env.mph)} mph`, 'Wind']] };
+  $('eWho').textContent = me ? `${me} \u00b7 ${hole.name}` : hole.name; aceCard.facts.forEach(([a, b], i) => { const d = $('eFacts').children[i]; d.firstElementChild.textContent = a; d.lastElementChild.textContent = b; });
+  $('toast').classList.remove('show'); setState('ace'); drama = { kind: 'cheer', size: 1.2, at: 0, lead: 0, rose: true }; runDrama();
+}
+let aceCard = null;
+const LINES = { '-3': 'You will be telling people about that one for years.', '-2': 'Two under. The gallery is still clapping.', '-1': 'One under. Beautifully played.', 0: 'Solid golf. Birdie is out there.', 1: 'One over. One better swing does it.', 2: 'Two over. The safe line is there for a reason.' };
 function result() {
   $('dHole').textContent = `${hole.name} · Par ${hole.par}`;
   $('done').classList.toggle('good', shot.holed && strokes < hole.par);
@@ -631,7 +642,7 @@ function skipFly() { if (stateT < 0.4) return; $('toast').classList.remove('show
 /** Leave out everything this view can't see. */
 function seen() { camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); grass.cull(camera, Math.max(0.2, camera.position.y - ground(camera.position.x, camera.position.z))); world.trees.cull(camera); }
 let titleT = 0, around = 0, orbitPin = false, cut = false;
-const SHEETS = ['title', 'done', 'who', 'pass', 'hand', 'invite', 'board', 'list', 'oops'];
+const SHEETS = ['title', 'ace', 'holes', 'done', 'who', 'pass', 'hand', 'invite', 'board', 'list', 'oops'];
 function step(dt) {
   now += dt; stateT += dt;
   if (toastLeft > 0 && (toastLeft -= dt) <= 0) $('toast').classList.remove('show');
@@ -639,8 +650,8 @@ function step(dt) {
   if (meterLeft > 0 && (meterLeft -= dt) <= 0) meter.hide();
   uniforms.time.value = (uniforms.time.value + dt) % 3600;
   if (SHEETS.includes(state)) {
-    titleT += dt * 0.05; const T = themeOf(hole).title, g = orbitPin ? pinObj.group.position : tmp.set(T.x, T.y, -T.d), r = orbitPin ? 9 : T.r, hh = orbitPin ? 3 : T.h, a = (orbitPin ? around : T.turn) + Math.sin(titleT) * 0.4;
-    const to = { pos: tmp2.set(g.x + Math.sin(a) * r, g.y + hh, g.z + Math.cos(a) * r), look: new THREE.Vector3(g.x, g.y + (orbitPin ? -1.5 : T.up), g.z) };
+    titleT += dt * 0.05; const T = themeOf(hole).title, g = orbitPin ? pinObj.group.position : tmp.set(T.x, T.y, -T.d), big = state === 'ace', r = big ? 19 : orbitPin ? 9 : T.r, hh = big ? 2.1 : orbitPin ? 3 : T.h, a = (orbitPin ? around : T.turn) + Math.sin(titleT) * (big ? 0.12 : 0.4); if (big) cheerWant = Math.max(cheerWant, 0.7);
+    const to = { pos: tmp2.set(g.x + Math.sin(a) * r, g.y + hh, g.z + Math.cos(a) * r), look: new THREE.Vector3(g.x, g.y + (big ? 3.9 : orbitPin ? -1.5 : T.up), g.z) };
     to.pos.y = Math.max(to.pos.y, ground(to.pos.x, to.pos.z) + 1.5);
     const k = titleT < 0.02 || cut ? 1 : 1 - Math.exp(-dt * 2); cur.pos.lerp(to.pos, k); cur.look.lerp(to.look, k); cur.fov += (50 - cur.fov) * k; cut = false;
   } else if (state === 'fly') {
@@ -651,7 +662,7 @@ function step(dt) {
   else if (state === 'rest') {
     playT += dt; plan.pose(playT, cur); runDrama(); zoomIn *= Math.exp(-dt * 2); cur.fov = 50 - 9 * zoomIn;
     if (shot.penalty && log.length) log[log.length - 1].pen = 1;
-    if (stateT > (shot.holed || strokes >= hole.par * 2 ? 2.1 : held ? 0.35 : 1.05)) { if (shot.holed || strokes >= hole.par * 2) result(); else { placeBall(); setupShot(); } }
+    if (stateT > (shot.holed || strokes >= hole.par * 2 ? 2.1 : held ? 0.35 : 1.05)) { if (shot.holed && strokes === 1) ace(); else if (shot.holed || strokes >= hole.par * 2) result(); else { placeBall(); setupShot(); } }
   }
   if (tween) {
     tween.t += dt; const u = clamp(tween.t / tween.d, 0, 1), k = ease(u), a = tween.from, b = tween.to;
@@ -808,7 +819,8 @@ function loop(t) {
 function openWith() {
   if (query.has('hole')) return clamp(+query.get('hole') || 0, 0, HOLES.length - 1);
   try { if (location.hash.startsWith('#c=')) return decode(location.hash.slice(3)).round.holes[0].h; } catch {}
-  return 0;
+  // Start on one of the easy openers, a different one each visit: a new round begins on the hole behind the start screen.
+  if (query.has('seed')) return 0; const openers = HOLES.map((h, i) => i).filter((i) => HOLES[i].role === 'open'), n = store.visits(); return openers[n % openers.length];
 }
 
 /* ----------------------------------------------------------------- buttons */
@@ -817,17 +829,19 @@ function wake() { unlock(); if (!visiting) ambience(env.mph, hole.water.length >
 const flow = createFlow({
   wake, sfx, toast, show(name, pinView) { hint(''); tween = null; if (pinView !== undefined && pinView !== orbitPin) { orbitPin = pinView; cut = true; } setState(name); },
   begin(r, quick) { run = r; store.saveRun(r); startSeat(quick); wake(); }, free(i = HOLES.indexOf(hole)) { unlock(); visit(i, () => { newHole(i); wake(); query.has('at') ? setupShot(true) : startFly(); }); }, idle() { newHole(); }, visit, sow,
-  newRound: () => newRound(seedRng()), run: () => run, seat: () => seat, confetti() { orbitPin = true; tmp.copy(pinObj.group.position); confetti.fire(tmp, uniforms.wind.value); },
+  newRound: () => newRound(seedRng(), undefined, hole.role === 'open' && !run ? HOLES.indexOf(hole) : -1), run: () => run, seat: () => seat, confetti() { orbitPin = true; tmp.copy(pinObj.group.position); confetti.fire(tmp, uniforms.wind.value); },
   /** A clean picture of the green for the results card. */
-  photo() {
-    const p = pinObj.group.position, was = [camera.position.clone(), camera.quaternion.clone(), camera.fov, confetti.mesh.visible], c = document.createElement('canvas');
-    camera.position.set(p.x + 1, p.y + 2.9, p.z + 15); camera.position.y = Math.max(camera.position.y, ground(camera.position.x, camera.position.z) + 1.6); camera.lookAt(p.x, p.y + 0.2, p.z); camera.fov = 46; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); sky.position.copy(camera.position);
+  photo(big) {
+    const p = pinObj.group.position, turn = sightline(), r = big ? 19 : 20, was = [camera.position.clone(), camera.quaternion.clone(), camera.fov, confetti.mesh.visible], c = document.createElement('canvas');
+    camera.position.set(p.x + Math.sin(turn) * r, p.y + (big ? 2.1 : 2.6), p.z + Math.cos(turn) * r); camera.position.y = Math.max(camera.position.y, ground(camera.position.x, camera.position.z) + 1.6); camera.lookAt(p.x, p.y + (big ? 3.2 : -0.1), p.z); camera.fov = big ? 50 : 54; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); sky.position.copy(camera.position);
     const hid = [ballMesh, ballShadow, club.root, club.shade, ghosts.group].map((m) => [m, m.visible]); hid.forEach(([m]) => (m.visible = false)); pinObj.top.visible = true; pinObj.top.scale.setScalar(1.25); pinObj.top.position.y = 0;
     grass.update(camera.position, p); seen(); renderer.render(scene, camera); c.width = renderer.domElement.width; c.height = renderer.domElement.height; c.getContext('2d').drawImage(renderer.domElement, 0, 0);
     hid.forEach(([m, v]) => (m.visible = v)); camera.position.copy(was[0]); camera.quaternion.copy(was[1]); camera.fov = was[2]; camera.updateProjectionMatrix(); return c;
   },
 });
 $('bAgain').onclick = () => { sfx.tap(); if (run) return flow.next(); if (window.__newer) return location.replace(window.__newer); newHole(); setupShot(true); };
+$('eGo').onclick = () => { sfx.tap(); result(); };
+$('ePic').onclick = () => { sfx.tap(); flow.picture(drawAce({ photo: flow.G.photo(true), ...aceCard })); };
 $('bHome').onclick = () => { sfx.tap(); flow.home(); };
 $('cPrev').onclick = () => { if (clubI > 0) { clubI--; sfx.tap(); clubHud(); hints(); dirty = true; } };
 $('cNext').onclick = () => { if (clubI < PUTTER - 1) { clubI++; sfx.tap(); clubHud(); hints(); dirty = true; } };

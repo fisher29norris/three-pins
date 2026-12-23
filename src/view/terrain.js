@@ -54,7 +54,7 @@ export function turfKit(uniforms, detail) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW; uniform vec4 uCup; uniform float uWater; uniform float uGrid; uniform float uStrata; float gTurf = 0.; float gSpec = 0.; ${TURF_GLSL}`)
+      varying vec3 vW; uniform vec4 uCup; uniform float uWater; uniform float uGrid; uniform float uStrata; uniform float uBlade; float gTurf = 0.; float gSpec = 0.; ${TURF_GLSL}`)
       .replace('#include <color_fragment>', `
       vec2 q = vec2(vW.x, -vW.z);
       #ifdef CUP
@@ -71,7 +71,7 @@ export function turfKit(uniforms, detail) {
       // Rough: clumpy, darker down among the blades.
       float edge = (d1.a - .5) * .5 * near;
       vec3 col = roughCol(tn, ge.g);
-      col *= 1. + ((d1.r - .5) * 1.25 * near + (d2.r - .5) * .9 * (1. - close * .5)) * .9;
+      col *= 1. + ((d1.r - .5) * 1.25 * near + (d2.r - .5) * .9 * (1. - close * .5)) * .9 * min(1., .3 + uBlade * .7);
       col = mix(col, earth * (.7 + d2.a * .7), smoothstep(.5, 1., ge.b) * .45);
       // First cut, then the mown fairway.
       vec3 fw = fairCol(q, tn) * (1. + (d1.g - .5) * .75 * near + (d2.g - .5) * .3);
@@ -105,8 +105,8 @@ export function turfKit(uniforms, detail) {
       float wet = 1. - smoothstep(uWater + .1, uWater + uLand.z + (d2.a - .5) * .4 * uLand.z, vW.y);
       col = mix(col, bank * (.7 + d1.b * .6), wet * .85); gTurf *= 1. - wet;
       // Bare rock where it is too steep to mow, banded in some places, and snow high up.
-      float steep = 1. - dot(normalize(vNormal), viewMatrix[1].xyz) + (d2.r - .5) * .1, rocky = smoothstep(uLand.x, uLand.x + .09, steep) * uLand.y * smoothstep(1., 4., sd.g) * smoothstep(-1., 1.5, sd.a) * smoothstep(2.5, 5., sd.b);
-      if (rocky > .001) { float band = sin(vW.y * 1.9 + tn.b * 5. + sin(vW.y * .47) * 2.) * .5 + .5; vec3 rk3 = mix(rockLo, rock, mix(d2.a * .5 + d2.r * .6, band, uStrata)); col = mix(col, rk3 * (.75 + d2.r * .5), rocky); gTurf *= 1. - rocky; }
+      float steep = 1. - dot(normalize(vNormal), viewMatrix[1].xyz) + (d2.r - .5) * .1, rocky = smoothstep(uLand.x, uLand.x + .09, steep) * uLand.y * smoothstep(1., 4., sd.g) * smoothstep(-1., 1.5, sd.a) * smoothstep(2.5, 5., sd.b) * max(step(.5, uStrata), 1. - smoothstep(8., 13., ge.a));
+      if (rocky > .001) { float band = sin(vW.y * 1.9 + tn.b * 5. + sin(vW.y * .47) * 2.) * .5 + .5; vec3 rk3 = mix(rockLo, rock, mix(d2.a * .5 + tn.b * .6, band, uStrata)); col = mix(col, rk3 * (.86 + d2.a * .28), rocky); gTurf *= 1. - rocky; }
       float snow = smoothstep(uLand.w, uLand.w + 9., vW.y + (tn.r - .5) * 16.) * smoothstep(.62, .3, steep); if (snow > .001) { col = mix(col, vec3(.86, .9, .98), snow); gTurf *= 1. - snow; }
       diffuseColor.rgb = col;`)
       // Low sun shines through the blades when you look towards it.

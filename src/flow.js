@@ -7,6 +7,7 @@ import { PLAYER } from './ui/colors.js';
 import { table, askName, askPlayers, el } from './ui/screens.js';
 import { drawPicture } from './ui/picture.js';
 
+const SAY = { 'old-oak': 'Past the oak or over the pond', 'lantern-island': 'All carry, one small island', 'redleaf-river': 'The long way round, or jump the river', 'salt-wind': 'Hug the shore for a short approach', 'copper-canyon': 'A hundred feet straight down', snowline: 'Cut off as much lake as you dare' };
 const $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname;
 const list = (n) => (n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1]);
 
@@ -31,7 +32,7 @@ export function createFlow(G) {
   const player = () => store.me();
   function start() { address(''); now = null; G.begin(newRun('round', G.newRound(), [player()])); }
   function resume(r) { now = store.challenge(roundKey(r.round)); if (now) address(linkFor(now)); if (r.players.length > 1) { G.wake(); return handOver(r); } G.begin(r, true); }
-  tap('bPlay', start); tap('bFree', () => G.free()); tap('bList', showList);
+  tap('bPlay', start); tap('bFree', pickHole); tap('bList', showList);
   tap('bPass', () => { show('pass', false); askPlayers(player(), (people) => {
     G.sfx.tap(); const me = player(); if (!me.name) store.saveMe({ ...me, name: people[0].name, color: people[0].color });
     address(''); now = null; const run = newRun('pass', G.newRound(), people.map((p, i) => ({ ...p, id: i ? randomId(30) : me.id }))); store.saveRun(run); handOver(run);
@@ -44,6 +45,15 @@ export function createFlow(G) {
     $('aName').textContent = p.name; $('aName').style.background = c.hex; $('aName').style.color = c.text; const done = t.hole; $('aTable').hidden = !done; if (done) table($('aTable'), run.players, run.round, { upTo: done, places: false });
     tap('aGo', () => G.begin(run, t.hole > 0 || p.shots[t.hole].length > 0)); show('hand');
   }
+
+  /* -------------------------------------------------------------- practice */
+  function pickHole() {
+    if (!$('hRows').firstChild) $('hRows').replaceChildren(...HOLES.map((h, i) => {
+      const b = el('button', 'hrow'), im = el('img'), t = el('span'), yd = Math.round(h.route.reduce(([s, x, d], [a, c]) => [s + Math.hypot(a - x, c - d), a, c], [0, h.tee.x, h.tee.d])[0] / 0.9144); im.src = `./holes/${h.id}.jpg`; im.alt = ''; im.onerror = () => im.remove();
+      t.append(el('b', '', h.name), el('small', '', `Par ${h.par} \u00b7 ${yd} yd`), el('small', 'say', SAY[h.id])); b.append(im, t); b.onclick = () => { G.sfx.tap(); G.free(i); }; return b;
+    })); show('holes', false);
+  }
+  tap('hBack', home);
 
   /* ----------------------------------------------------------- after a hole */
   /** Fills the round part of the scorecard. */
@@ -97,11 +107,11 @@ export function createFlow(G) {
   tap('bOther', () => join(now, true));
 
   /* --------------------------------------------------------------- picture */
-  tap('bPic', () => {
-    const c = drawPicture({ photo: G.photo(), rows: standings(now.results), pars: now.round.holes.map((h) => HOLES[h.h].par), par: parOf(now.round), mine: now.mine });
+  tap('bPic', () => picture(drawPicture({ photo: G.photo(), rows: standings(now.results), pars: now.round.holes.map((h) => HOLES[h.h].par), par: parOf(now.round), mine: now.mine })));
+  function picture(c) {
     $('pImg').src = c.toDataURL('image/jpeg', 0.9); file = null; $('pShare').hidden = true; $('pTip').textContent = 'Press and hold the picture to save it.'; $('app').classList.add('picture');
     c.toBlob((b) => { try { const f = new File([b], 'three-pins.jpg', { type: 'image/jpeg' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { file = f; $('pShare').hidden = false; $('pTip').textContent = ''; } } catch {} }, 'image/jpeg', 0.92);
-  });
+  }
   tap('pShare', () => { if (file) navigator.share({ files: [file] }).catch(() => {}); }); tap('pClose', () => $('app').classList.remove('picture'));
 
   /* ------------------------------------------------------- joining someone */
@@ -142,5 +152,5 @@ export function createFlow(G) {
       $('oLine').textContent = newer ? 'Close this page and open the link again in a minute. Your friend has a newer copy of the game.' : 'Part of it went missing on the way. Ask your friend to send it again, or tap it in the message instead of copying it.'; address(''); show('oops', false);
     }
   }
-  return { boot, home, card, next, over, rename };
+  return { boot, home, card, next, over, rename, picture, G, lab: { drawPicture, standings } };
 }
