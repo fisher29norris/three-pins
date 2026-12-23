@@ -16,7 +16,7 @@ import { buildAim, buildSlope, buildTrail, buildParticles } from './view/overlay
 import { setupPose, overviewPose, planSteps } from './view/camera.js';
 import { createMeter } from './ui/meter.js';
 import { sfx, unlock, setMuted, isMuted, sleep, buzz, crowd, ambience, prepareSounds, __bank } from './ui/audio.js';
-import { LEVELS, createQuality } from './quality.js';
+import { LEVELS, LATE, createQuality } from './quality.js';
 import { buildGhosts } from './view/ghosts.js';
 import { PLAYER } from './ui/colors.js';
 import { roundKey, standings } from './challenge/codec.js';
@@ -40,7 +40,10 @@ function fail(why) { console.error(why); app.dataset.state = 'sorry'; }
 installLook();
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: createQuality.saved() !== 'low', powerPreference: 'high-performance', stencil: false });
+  // Opaque on purpose: Safari otherwise lets the page behind show through the soft edges of leaves, which flickers.
+  const antialias = createQuality.saved() !== 'low', context = $('gl').getContext('webgl2', { alpha: false, antialias, depth: true, stencil: false, powerPreference: 'high-performance' });
+  if (!context) throw new Error('no WebGL 2');
+  renderer = new THREE.WebGLRenderer({ canvas: $('gl'), context, antialias });
 } catch (e) { fail(e); throw e; }
 $('gl').addEventListener('webglcontextlost', (e) => { e.preventDefault(); $('sorryText').textContent = 'Your phone needed the graphics memory for something else. Your hole will start again.'; fail('context lost'); });
 renderer.shadowMap.enabled = true;
@@ -75,7 +78,6 @@ const SUN = MOOD.sun, sun = new THREE.DirectionalLight(MOOD.sunColor, MOOD.sunPo
 sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.25; sun.shadow.radius = 2;
 sun.castShadow = true;
 scene.add(sun, sun.target);
-renderer.shadowMap.needsUpdate = true;
 
 const sky = buildSky(renderer, uniforms); scene.add(sky);
 const water = buildWater(course, terrain, uniforms); scene.add(water.group); mark('sky water');
@@ -96,6 +98,9 @@ const dressing = buildDressing(course, terrain, uniforms, longName()), marks = b
 scene.add(dressing.group, marks.mesh, confetti.mesh);
 const ghosts = buildGhosts(ground, course, BALL_R, $('tags')); scene.add(ghosts.group);
 mark('dressing');
+Object.entries({ ground: terrain.mesh, trees: trees.group, plants: plants.group, grass: grass.group, sky, water: water.group, dressing: dressing.group }).forEach(([n, o]) => (o.name = n));
+// Closest and densest first, ground after it, sky last: a phone never paints what something else will cover.
+for (const [g, n] of [[trees.group, 1], [plants.group, 2], [grass.group, 3], [terrain.mesh, 5]]) g.traverse((m) => (m.renderOrder = n));
 const blobTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 4, 32, 32, 31);
   g.addColorStop(0, 'rgba(8,22,8,.95)'); g.addColorStop(0.5, 'rgba(8,22,8,.7)'); g.addColorStop(1, 'rgba(12,28,12,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
@@ -103,6 +108,14 @@ const blobTex = (() => {
 const blobGeo = new THREE.PlaneGeometry(1, 1); blobGeo.rotateX(-Math.PI / 2);
 const ballShadow = new THREE.Mesh(blobGeo, new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false }));
 ballShadow.renderOrder = 3; scene.add(ballShadow);
+
+/* Everything the round will need is drawn once, into a single dot, before the first swing. Phones only finish
+   preparing a material when it is first drawn, and that must never happen halfway through a shot. */
+const chores = [
+  () => club.ready(scene),
+  ...[[trail.mesh], [fx.mesh], [rim, ballMesh], [confetti.mesh], [slopeView.mesh], [aimView.group], [ghosts.group], [marks.mesh], [pinObj.group], [ballShadow], [dressing.group]].map((list) => () => rehearse(list)),
+  ...club.ids.flatMap((id) => [() => club.picture(id, scene), () => { const was = club.id; club.set(id); rehearse([club.root, club.shade]); club.set(was); }]),
+];
 
 /* ------------------------------------------------------------------ sizing */
 let W = 1, H = 1, scale = 1, level = '';
@@ -112,12 +125,17 @@ function applyLevel(name, soft = 1) {
   const L = LEVELS[name]; scale = Math.max(0.8, Math.min(devicePixelRatio || 1, L.scale) * soft);
   if (name !== level) {
     level = name;
+    const af = name === 'high' ? 4 : name === 'medium' ? 2 : 1; if (detail.anisotropy !== af) { detail.anisotropy = af; detail.needsUpdate = true; }
     grass.setLevel(L.grass); trees.setLevel(L.leaves); plants.setLevel(L.plants); fx.density = L.particles;
-    sun.shadow.mapSize.set(L.shadow, L.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } renderer.shadowMap.needsUpdate = true;
-    water.capture(renderer, scene, L.mirror, backdropOnly);
+    sun.shadow.mapSize.set(L.shadow, L.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    // Shadows and reflections are pictured once, with every tree in place.
+    trees.cull(null); bake(); const mirror = () => { trees.cull(null); water.capture(renderer, scene, L.mirror, backdropOnly); trees.cull(camera); };
+    if (state === 'load') chores.unshift(mirror); else mirror(); // the pond's reflection can wait until the start screen is up
   }
   resize();
 }
+const dot = new THREE.WebGLRenderTarget(1, 1), above = new THREE.PerspectiveCamera(1, 1, 1, 2);
+function bake() { renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(dot); renderer.render(scene, above); renderer.setRenderTarget(null); }
 function resize() {
   W = app.clientWidth; H = app.clientHeight;
   renderer.setPixelRatio(scale); renderer.setSize(W, H, false);
@@ -128,7 +146,6 @@ function resize() {
 
 /* ------------------------------------------------------------------- state */
 const meter = createMeter($('swing'), PERFECT / 1000, GOOD / 1000);
-let warm = 0, warmTick = 0;
 let state = 'load', stateT = 0, now = 0, dirty = true;
 let ball, pin, env, strokes, log, aim, clubI, dist, putt, dir = { x: 0, z: -1 }, putMax;
 let shot = null, plan = null, playT = 0, evI = 0, rate = 1, held = false;
@@ -149,7 +166,7 @@ function setHole(h, shots = [], others = [], color = 0) {
   drama = null; cheerWant = 0; job = null; fly = null; tween = null; ptr = null; confetti.mesh.visible = false; shot = null;
   env = conditions(hole, h); pin = env.pin; const mph = env.mph;
   uniforms.wind.value.set(env.wind.x, env.wind.z);
-  uniforms.cup.value.set(pin.x, pin.z, CUP * CUP, 0);
+  uniforms.cup.value.set(pin.x, pin.z, CUP * CUP, 0); terrain.setCup(pin.x, pin.z);
   pinObj.group.position.set(pin.x, ground(pin.x, pin.z), pin.z);
   pinObj.top.rotation.y = Math.atan2(-env.wind.z, env.wind.x);
   ball = teeBall(hole); strokes = 0; log = []; marks.clear();
@@ -176,8 +193,11 @@ function rivals(r, s) {
 function startSeat(quick) {
   seat = turn(run); const p = run.players[seat.who], shots = p.shots[seat.hole]; setHole(run.round.holes[seat.hole], shots, rivals(run, seat), p.color);
   if (strokes >= maxScore(hole) || (shots.length && log.length && playedOut(shots))) { endHole(run, seat.who, strokes); store.saveRun(run); return turn(run) ? startSeat(quick) : flow.over(); } // the last shot was already in when the page closed
-  if (query.has('at') || quick || shots.length || seat.hole) setupShot(true); else startFly();
+  if (query.has('at') || quick || shots.length || seat.hole) { blink(); setupShot(true); } else startFly();
 }
+/** Cut to the next tee behind a quick fade, instead of racing the camera back down the hole. */
+function blink() { const v = $('veil'); v.classList.remove('on'); void v.offsetWidth; v.classList.add('on'); fresh = true; }
+let fresh = false;
 const playedOut = (shots) => playHoleNow(course, env, shots.map(([c, a, p, k, s]) => ({ c, a, p, k, s }))).done;
 const surf = () => course.surface(ball.x, ball.z);
 function placeBall() { ballPos.set(ball.x, ground(ball.x, ball.z) + BALL_R, ball.z); ballMesh.visible = true; trail.mesh.visible = false; }
@@ -205,6 +225,7 @@ function setupShot(first) {
   const to = shotPose();
   const peek = !putt && dist > 60;
   if (peek) { to.fov = 15; to.look.set(tx, ground(tx, tz) + 3, tz); }
+  if (fresh) { fresh = false; Object.assign(cur, clonePose(to)); if (peek) cur.fov = 22; }
   goto(to, first ? 1.6 : 1.15, () => {
     if (peek) { tween = { from: clonePose(cur), to: clonePose(cur), t: 0, d: 0.8, done: () => goto(shotPose(), 0.95, ready) }; } else ready();
   });
@@ -416,7 +437,7 @@ function readout(q) {
   el.classList.add('show'); readLeft = 3.2;
 }
 function impact() {
-  strokes++; log.push(pendingShot); ghosts.launch(log.length - 1); if (run) { const q = pendingShot; run.players[seat.who].shots[seat.hole].push([q.c, q.a, q.p, q.k, q.s || 0]); run.at = Date.now(); store.saveRun(run); }
+  strokes++; log.push(pendingShot); ghosts.launch(log.length - 1); if (run) { const q = pendingShot; run.players[seat.who].shots[seat.hole].push([q.c, q.a, q.p, q.k, q.s || 0]); run.at = Date.now(); setTimeout(store.saveRun, 90, run); }
   pendingShot.pure = shot.perfect; pendingShot.far = shot.penalty ? 0 : Math.hypot(shot.rest.x - shot.from.x, shot.rest.z - shot.from.z);
   const i = shot.input, ak = Math.abs(i.k), quality = putt ? 'normal' : shot.perfect ? 'perfect' : ak > 520 ? 'mishit' : 'normal';
   const s = shot.lie, surface = s === S.SAND ? 'sand' : s === S.ROUGH || s === S.DEEP ? 'rough' : 'turf';
@@ -537,7 +558,7 @@ function result() {
   $('dScore').textContent = strokes; $('dVs').textContent = strokes === hole.par ? 'Level' : `${strokes > hole.par ? '+' : '\u2212'}${Math.abs(strokes - hole.par)}`;
   const drive = log[0] && log[0].far ? yards(log[0].far) : 0, putts = log.filter((l) => l.c === PUTTER).length, pure = log.filter((l) => l.pure).length;
   [drive ? `${drive} yd` : '\u2013', putts, pure].forEach((v, i) => ($('dStats').children[i].firstElementChild.textContent = v));
-  orbitPin = true; $('done').classList.toggle('run', !!run); $('bHome').hidden = !!run; $('dRound').hidden = !run;
+  orbitPin = true; titleT = 0.02; { const g = pinObj.group.position; around = Math.atan2(cur.pos.x - g.x, cur.pos.z - g.z); } $('done').classList.toggle('run', !!run); $('bHome').hidden = !!run; $('dRound').hidden = !run;
   $('dLine').textContent = !holed ? `${strokes} is the most you can score here. On to the next one.` : strokes === 1 ? 'One swing. In the cup.' : LINES[strokes - hole.par] || 'Tough one. The wind and the pin move every time, so try again.';
   if (run) flow.card(); else $('bAgain').textContent = 'Play it again';
   setState('done');
@@ -562,7 +583,9 @@ function shotPoseForTee() { aim = Math.atan2(hole.route[0][0] - ball.x, hole.rou
 function skipFly() { if (stateT < 0.4) return; $('toast').classList.remove('show'); setupShot(true); }
 
 /* -------------------------------------------------------------- frame loop */
-let titleT = 0, orbitPin = false, cut = false;
+/** Leave out everything this view can't see. */
+function seen() { camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); grass.cull(camera, Math.max(0.2, camera.position.y - ground(camera.position.x, camera.position.z))); trees.cull(camera); }
+let titleT = 0, around = 0.35, orbitPin = false, cut = false;
 const SHEETS = ['title', 'done', 'who', 'pass', 'hand', 'invite', 'board', 'list', 'oops'];
 function step(dt) {
   now += dt; stateT += dt;
@@ -571,7 +594,7 @@ function step(dt) {
   if (meterLeft > 0 && (meterLeft -= dt) <= 0) meter.hide();
   uniforms.time.value = (uniforms.time.value + dt) % 3600;
   if (SHEETS.includes(state)) {
-    titleT += dt * 0.05; const g = orbitPin ? pinObj.group.position : tmp.set(hole.heroTrees[0][0] + 10, 3, 12 - hole.heroTrees[0][1]), r = orbitPin ? 9 : 46, hh = orbitPin ? 3 : 5, a = 0.35 + Math.sin(titleT) * 0.4;
+    titleT += dt * 0.05; const g = orbitPin ? pinObj.group.position : tmp.set(hole.heroTrees[0][0] + 10, 3, 12 - hole.heroTrees[0][1]), r = orbitPin ? 9 : 46, hh = orbitPin ? 3 : 5, a = around + Math.sin(titleT) * 0.4;
     const to = { pos: tmp2.set(g.x + Math.sin(a) * r, g.y + hh, g.z + Math.cos(a) * r), look: new THREE.Vector3(g.x, g.y + (orbitPin ? -1.5 : 17), g.z) };
     to.pos.y = Math.max(to.pos.y, ground(to.pos.x, to.pos.z) + 1.5);
     const k = titleT < 0.02 || cut ? 1 : 1 - Math.exp(-dt * 2); cur.pos.lerp(to.pos, k); cur.look.lerp(to.look, k); cur.fov += (50 - cur.fov) * k; cut = false;
@@ -602,7 +625,7 @@ function step(dt) {
       cur.pos.lerp(to.pos, q); cur.look.lerp(to.look, q); cur.fov += (to.fov - cur.fov) * q; lookOut = Math.max(0, lookOut - dt);
     }
   }
-  if (state === 'timing') { meter.setNeedle(needleAt(manual ? now : performance.now() / 1000)); }
+  if (state === 'timing') { meter.setNeedle(needleAt(manual ? now : frameAt)); }
 
   // Club
   const target = state === 'aim' ? -power * (putt ? 0.42 : 2.1) - (power ? 0 : 0) : state === 'timing' ? -power * 2.1 : clubAng;
@@ -641,8 +664,8 @@ function step(dt) {
   // Start the depth range as far out as the closest thing allows: it keeps distant leaves from fighting over which is in front.
   const nearest = nearFor(Math.min(camera.position.distanceTo(ballPos), camera.position.y - ground(camera.position.x, camera.position.z)));
   if (Math.abs(camera.fov - cur.fov) > 0.01 || Math.abs(camera.near / nearest - 1) > 0.05) { camera.near = nearest; camera.fov = cur.fov; camera.updateProjectionMatrix(); }
-  grass.update(cur.pos, cur.look); dressing.update(uniforms.time.value); { const c = dressing.cheer; c.value += (cheerWant - c.value) * Math.min(1, dt * (cheerWant > c.value ? 6 : 1.1)); if (c.value > cheerWant * 0.93) cheerWant *= Math.exp(-dt * 0.55); } confetti.update(dt); uniforms.ball.value.set(ballPos.x, ballPos.y, ballPos.z, 0.38);
-  camera.updateMatrixWorld(); sky.position.copy(camera.position);
+  grass.update(cur.pos, cur.look); dressing.update(uniforms.time.value, camera.position); { const c = dressing.cheer; c.value += (cheerWant - c.value) * Math.min(1, dt * (cheerWant > c.value ? 6 : 1.1)); if (c.value > cheerWant * 0.93) cheerWant *= Math.exp(-dt * 0.55); } confetti.update(dt); uniforms.ball.value.set(ballPos.x, ballPos.y, ballPos.z, 0.38);
+  camera.updateMatrixWorld(); sky.position.copy(camera.position); seen();
   if (showAim) {
     const L = power ? (putt ? power * putMax : locked ? tgt : power * full) : reach();
     aimView.update(ball.x, ball.z, dir.x, dir.z, Math.max(L, putt ? 0.15 : 2), camera.position, putt, putt ? 0.09 : clamp(tgt * 0.022, 0.5, 4), ground, power && !putt ? tgt : 0, !putt && power > 0 && locked); landLen = L;
@@ -700,26 +723,45 @@ function labels(on) {
   if (b) $('landLab').style.transform = `translate(${b[0]}px,${b[1]}px) translate(-50%,0)`;
 }
 
-let manual = query.has('manual'), last = 0, slow = 0, count = 0, skip = false;
+function rehearse(list) {
+  const was = [], show = (m, v) => { was.push([m, m.visible, m.frustumCulled]); m.visible = v; if (v) m.frustumCulled = false; }, n = marks.mesh.count, clubs = list.includes(club.root);
+  for (const m of scene.children) if (m.isMesh || m.isGroup || m.isPoints) if (!list.includes(m)) show(m, false);
+  for (const g of list) if (clubs) { show(g, true); g.traverse((m) => m !== g && m.visible && show(m, true)); } else g.traverse((m) => show(m, true)); marks.mesh.count = Math.max(1, n);
+  renderer.setScissorTest(true); renderer.setScissor(0, 0, 1, 1); renderer.render(scene, camera); renderer.setScissorTest(false);
+  marks.mesh.count = n; for (const [m, v, f] of was.reverse()) { m.visible = v; m.frustumCulled = f; }
+}
+/** One chore per few frames while nothing is being judged: the start screen, the fly-over, the walk to the ball. */
+function doChores() {
+  if (!chores.length || !(SHEETS.includes(state) || state === 'fly' || state === 'settle') || (state === 'title' && stateT < 0.5)) return;
+  if (++warmTick % (state === 'title' ? 4 : 2) === 0) chores.shift()();
+}
+let warmTick = 0;
+
+/** How smooth the last stretch of play was, for the settings sheet: the only place it can be measured is on the phone itself. */
+const pace = { n: 0, late: 0, sum: 0, worst: 0, where: '', add(dt) { if (dt > 0.5) return; this.n++; this.sum += dt; if (dt > LATE) this.late++; if (dt > this.worst) { this.worst = dt; this.where = state; } } };
+const PLACE = { play: 'ball in flight', swing: 'swing', timing: 'timing', aim: 'aiming', settle: 'walking up', rest: 'after a shot', fly: 'fly-over' };
+const paceText = () => (pace.n < 120 ? 'Play a hole to measure smoothness.' : `Smoothness: ${Math.round(pace.n / pace.sum)} frames a second, ${((100 * pace.late) / pace.n).toFixed(1)}% late, longest ${Math.round(pace.worst * 1000)} ms (${PLACE[pace.where] || 'menu'}), step ${quality.step + 1}.`);
+
+let manual = query.has('manual'), last = 0, frameAt = 0, even = 1 / 60, skip = false;
 function loop(t) {
   requestAnimationFrame(loop);
   if (document.hidden || state === 'sorry') { last = t; return; }
   // Nothing much moves if you put the phone down for a while, so half the frames will do.
-  const idle = menuOpen || (state === 'aim' && !ptr && !tween && !dirty && !look && !ghosts.flying && stateT > 0.6 && now - touchedAt > 8) || SHEETS.includes(state);
+  const sheet = SHEETS.includes(state), idle = menuOpen || (state === 'aim' && !ptr && !tween && !dirty && !look && !ghosts.flying && stateT > 0.6 && now - touchedAt > 8) || (sheet && stateT > 12);
   if (idle && (skip = !skip) && t - last < 24) return;
-  const raw = (t - last) / 1000; last = t; dirty = false;
-  step(menuOpen ? 0 : Math.min(raw, 0.1));
-  // Build one club and its picture at a time behind the title, so picking a club later never stalls.
-  if ((state === 'title' || state === 'invite' || state === 'who') && stateT > 0.6 && warm < club.ids.length && ++warmTick % 12 === 0) club.picture(club.ids[warm++], scene);
+  const raw = Math.max(0, (t - last) / 1000); last = t; frameAt = t / 1000; dirty = false;
+  // Phones report frame times rounded and uneven. Evening them out keeps the ball and camera gliding.
+  even = Math.abs(raw - even) < 0.004 ? even + (raw - even) * 0.12 : raw;
+  step(menuOpen ? 0 : Math.min(even, 0.1)); const busy = chores.length; doChores();
   renderer.render(scene, camera);
-  if (!idle) quality.frame(raw, state !== 'play' && state !== 'timing' && state !== 'swing' && !ptr);
+  if (!idle && !busy && !sheet) { quality.frame(raw, state !== 'play' && state !== 'timing' && state !== 'swing' && !ptr); pace.add(raw); }
 }
 
 /* ----------------------------------------------------------------- buttons */
 /** First touch: browsers only allow sound after one. */
-function wake() { club.ready(scene); unlock(); ambience(env.mph, hole.water.length > 0); }
+function wake() { unlock(); ambience(env.mph, hole.water.length > 0); }
 const flow = createFlow({
-  wake, sfx, toast, show(name, pinView) { hint(''); tween = null; if (pinView !== undefined && pinView !== orbitPin) { orbitPin = pinView; cut = true; } setState(name); },
+  wake, sfx, toast, show(name, pinView) { hint(''); tween = null; if (pinView !== undefined && pinView !== orbitPin) { orbitPin = pinView; cut = true; around = 0.35; } setState(name); },
   begin(r, quick) { run = r; wake(); store.saveRun(r); startSeat(quick); }, free() { wake(); newHole(); query.has('at') ? setupShot(true) : startFly(); }, idle() { newHole(); },
   newRound: () => newRound(seedRng()), run: () => run, seat: () => seat, confetti() { orbitPin = true; tmp.copy(pinObj.group.position); confetti.fire(tmp, uniforms.wind.value); },
   /** A clean picture of the green for the results card. */
@@ -727,7 +769,7 @@ const flow = createFlow({
     const p = pinObj.group.position, was = [camera.position.clone(), camera.quaternion.clone(), camera.fov, confetti.mesh.visible], c = document.createElement('canvas');
     camera.position.set(p.x + 1, p.y + 2.9, p.z + 15); camera.position.y = Math.max(camera.position.y, ground(camera.position.x, camera.position.z) + 1.6); camera.lookAt(p.x, p.y + 0.2, p.z); camera.fov = 46; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); sky.position.copy(camera.position);
     const hid = [ballMesh, ballShadow, club.root, club.shade, ghosts.group].map((m) => [m, m.visible]); hid.forEach(([m]) => (m.visible = false)); pinObj.top.visible = true; pinObj.top.scale.setScalar(1.25); pinObj.top.position.y = 0;
-    grass.update(camera.position, p); renderer.render(scene, camera); c.width = renderer.domElement.width; c.height = renderer.domElement.height; c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+    grass.update(camera.position, p); seen(); renderer.render(scene, camera); c.width = renderer.domElement.width; c.height = renderer.domElement.height; c.getContext('2d').drawImage(renderer.domElement, 0, 0);
     hid.forEach(([m, v]) => (m.visible = v)); camera.position.copy(was[0]); camera.quaternion.copy(was[1]); camera.fov = was[2]; camera.updateProjectionMatrix(); return c;
   },
 });
@@ -744,7 +786,7 @@ function menu(open) { if (open && (state === 'timing' || state === 'swing')) ret
 function settingsHud() {
   app.classList.toggle('muted', isMuted()); $('mSound').setAttribute('aria-checked', !isMuted());
   for (const b of $('mGfx').children) b.classList.toggle('sel', b.dataset.q === quality.choice);
-  $('mGfxNote').textContent = quality.choice === 'auto' ? `Auto picked ${LEVELS[level].name} for this phone.` : 'You picked this. Auto adjusts by itself.';
+  $('mGfxNote').textContent = quality.choice === 'auto' ? `Auto picked ${LEVELS[level].name} for this phone.` : 'You picked this. Auto adjusts by itself.'; $('mPace').textContent = paceText();
 }
 const toggleSound = () => { unlock(); setMuted(!isMuted()); sfx.tap(); settingsHud(); };
 $('bMenu').onclick = () => { unlock(); sfx.tap(); menu(true); };
@@ -764,8 +806,8 @@ mark('capture'); newHole(); resize(); flow.boot(); step(0.001); mark('ready');
 if (!manual) { renderer.compile(scene, camera); requestAnimationFrame((t) => { last = t; loop(t); }); }
 window.__tp = {
   quality, uniforms, club, fitCard, hideBall() { ballMesh.visible = ballShadow.visible = false; }, near: nearFor, bank: __bank, applyLevel,
-  store, ghosts, flow, HOLES, get run() { return run; },
-  step(dt, draw) { step(dt); if (draw) renderer.render(scene, camera); }, THREE, renderer, course,
+  store, ghosts, flow, HOLES, camera, chores, pace, get run() { return run; },
+  step(dt, draw) { step(dt); if (draw) doChores(); if (draw) renderer.render(scene, camera); }, THREE, renderer, course,
   scene, get s() { return { state, clubShow, drawn: club.id, tgt, full, spin, zone, locked, look, v: timing && timing.v, clubY: club.root.position.y, ballY: ballMesh.position.y, ballR: BALL_R * ballMesh.scale.x, gy: ground(ballPos.x, ballPos.z), ball, pin, strokes, aim, clubI, putt, dist, power, shot, putMax, playT, T: plan && plan.T, scale, cam: cur.pos.toArray(), look: cur.look.toArray(), info: renderer.info.render }; },
   needle: () => (timing ? needleAt(now) : null),
   shoot(s) { aim = (s.a / 65536) * TAU; clubI = s.c; power = putt ? s.p / 100 / putMax : s.p / 1000; timing = timing || { ms: 0 }; locked = !putt && onTarget(power); pendingShot = s; hint(''); setState('swing'); prepare(); },

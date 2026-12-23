@@ -145,23 +145,43 @@ export function buildTrees(course, terrain, uniforms, atlas) {
     if (side < 0.36) { x = bx0 - far; d = bd0 + u * (bd1 - bd0 + 90); } else if (side < 0.7) { x = bx1 + far; d = bd0 + u * (bd1 - bd0 + 90); } else { x = bx0 - 60 + u * (bx1 - bx0 + 120); d = bd1 + 12 + far; }
     all.push({ kind: R() < 0.7 ? 'pine' : 'round', x, z: -d, s: 1.1 + R() * 0.8, near: false });
   }
-  const mat = leafy(atlas, uniforms), o = new THREE.Object3D(), c = new THREE.Color();
+  const mat = leafy(atlas, uniforms), o = new THREE.Object3D(), c = new THREE.Color(), sets = [];
   for (const kind of Object.keys(kinds)) for (const near of [true, false]) {
     const list = all.filter((t) => t.kind === kind && t.near === near);
     if (!list.length) continue;
-    const m = new THREE.InstancedMesh(treeGeo(kind, kinds[kind], near), mat, list.length);
+    const geo = treeGeo(kind, kinds[kind], near), n = list.length, k = kinds[kind], M = new Float32Array(n * 16), C = new Float32Array(n * 3), ball = [];
     list.forEach((t, i) => {
       const h = Math.abs(Math.sin(t.x * 12.9898 + t.z * 78.233) * 43758.5) % 1, h2 = (h * 91.7) % 1;
       o.position.set(t.x, terrain.meshHeight(t.x, t.z) - 0.15, t.z); o.rotation.set(0, h * 6.283, 0);
-      o.scale.set(t.s, t.s * (kind === 'oak' ? 1 : 0.94 + h2 * 0.16), t.s); o.updateMatrix(); m.setMatrixAt(i, o.matrix);
+      o.scale.set(t.s, t.s * (kind === 'oak' ? 1 : 0.94 + h2 * 0.16), t.s); o.updateMatrix(); o.matrix.toArray(M, i * 16);
       const v = 0.82 + h2 * 0.34, warm = kind === 'round' && h > 0.84 ? 0.35 : 0; // the odd tree already turning
-      m.setColorAt(i, c.setRGB(v * (1.02 + warm), v * (1 - warm * 0.1), v * (0.9 - warm * 0.6)));
+      c.setRGB(v * (1.02 + warm), v * (1 - warm * 0.1), v * (0.9 - warm * 0.6)).toArray(C, i * 3);
+      const top = (k.canY + k.canH) * t.s; ball.push(new THREE.Sphere(new THREE.Vector3(t.x, o.position.y + top / 2, t.z), Math.hypot(top / 2, k.canR * t.s) * 1.12));
     });
-    m.castShadow = true; m.frustumCulled = false; m.userData.near = near; m.userData.oak = kind === 'oak'; group.add(m);
+    // The same tree twice: whole, and with only the leaves that are still drawn a long way off.
+    const mesh = (g) => { const m = new THREE.InstancedMesh(g, mat, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.castShadow = true; m.frustumCulled = false; group.add(m); return m; };
+    const thin = new THREE.BufferGeometry(); for (const a in geo.attributes) thin.setAttribute(a, geo.attributes[a]); thin.userData = geo.userData;
+    sets.push({ full: mesh(geo), lite: mesh(thin), M, C, ball, n, use: n, near, oak: kind === 'oak' });
   }
+  const put = (m, S, i) => { const n = m.count++; m.instanceMatrix.array.set(S.M.subarray(i * 16, i * 16 + 16), n * 16); m.instanceColor.array.set(S.C.subarray(i * 3, i * 3 + 3), n * 3); };
+  const sent = (m) => { m.visible = m.count > 0; if (!m.count) return; for (const [a, k] of [[m.instanceMatrix, 16], [m.instanceColor, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * k); a.needsUpdate = true; } };
+  const see = new THREE.Frustum(), pv = new THREE.Matrix4(), last = new Float32Array(16); let whole = false;
   return {
     group,
-    setLevel(k) { for (const m of group.children) { const g = m.geometry, s = g.userData.solid, c = g.attributes.position.count - s; g.setDrawRange(0, s + Math.round((c / 6) * (m.userData.oak ? Math.max(0.85, k) : m.userData.near ? k : k * 0.8)) * 6); if (!m.userData.near) m.count = Math.round(m.instanceMatrix.count * Math.min(1, 0.45 + k * 0.6)); } },
+    /** Pick out the trees this view can see, and draw far ones with fewer leaves. No camera: every tree, for shadows and reflections. */
+    cull(camera) {
+      if (camera) { pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); let same = !whole; for (let i = 0; i < 16; i++) { if (Math.abs(last[i] - pv.elements[i]) > 1e-5) same = false; last[i] = pv.elements[i]; } if (same) return; see.setFromProjectionMatrix(pv); } else last.fill(0);
+      whole = !camera; const zoom = camera ? 2.1445 / camera.projectionMatrix.elements[5] : 1;
+      for (const S of sets) {
+        S.full.count = S.lite.count = 0;
+        for (let i = 0; i < S.use; i++) { if (camera && !see.intersectsSphere(S.ball[i])) continue; const p = S.ball[i].center; put(camera && Math.hypot(p.x - camera.position.x, p.y - S.ball[i].radius - camera.position.y, p.z - camera.position.z) * zoom > 156 ? S.lite : S.full, S, i); }
+        sent(S.full); sent(S.lite);
+      }
+    },
+    setLevel(k) {
+      for (const S of sets) { const g = S.full.geometry, s = g.userData.solid, cards = (g.attributes.position.count - s) / 6, f = S.oak ? Math.max(0.85, k) : S.near ? k : k * 0.8; g.setDrawRange(0, s + Math.round(cards * f) * 6); S.lite.geometry.setDrawRange(0, s + Math.round(cards * Math.min(f, 0.53)) * 6); if (!S.near) S.use = Math.round(S.n * Math.min(1, 0.45 + k * 0.6)); }
+      last.fill(0); whole = true;
+    },
   };
 }
 

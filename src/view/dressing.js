@@ -53,21 +53,24 @@ export function buildDressing(course, terrain, uniforms, yards) {
   row(49, 424, 0.05, 19, 24, 3); row(26, 409, 1.15, 13, 13, 2); row(84, 402, 1.75, 13, 12, 2);
   const skin = ['#f1c7a3', '#c98f64', '#8a5a3b', '#e6b48c', '#5d3b28'], shirts = ['#f0583a', '#f6eedb', '#2f7f86', '#f2b632', '#3d5a80', '#d9e4dc', '#8c3b4a', '#6d8f4e'], hats = ['#f6eedb', '#17352b', '#f0583a', '#d8c08a'];
   const part = (geo, kind, arm = 0) => { const q = geo.index ? geo.toNonIndexed() : geo, n = q.attributes.position.count; q.deleteAttribute('uv'); q.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(n).fill(kind), 1)); q.setAttribute('aArm', new THREE.BufferAttribute(new Float32Array(n).fill(arm), 1)); return q; };
-  const cap = (r, l, x, y, z) => new THREE.CapsuleGeometry(r, l, 3, 9).translate(x, y, z);
-  const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1, seg = 10) => new THREE.SphereGeometry(r, seg, 8).scale(sx, sy, sz).translate(x, y, z), limb = (r1, r0, len, x, y, z) => new THREE.CylinderGeometry(r1, r0, len, 9, 1).translate(x, y, z);
-  const body = mergeGeometries([
+  // Two builds of the same figure: a rounded one for close by and a simple one for across the hole.
+  const person = (fine) => { const n = (k) => (fine ? k : Math.max(4, Math.round(k * 0.45)));
+  const cap = (r, l, x, y, z) => new THREE.CapsuleGeometry(r, l, fine ? 3 : 1, n(9)).translate(x, y, z);
+  const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1, seg = 10) => new THREE.SphereGeometry(r, n(seg), n(8)).scale(sx, sy, sz).translate(x, y, z), limb = (r1, r0, len, x, y, z) => new THREE.CylinderGeometry(r1, r0, len, n(9), 1).translate(x, y, z);
+  return mergeGeometries([
     // Shoes, trousers, hips
     part(ball(0.075, -0.085, 0.045, 0.035, 0.9, 0.6, 1.6), 4), part(ball(0.075, 0.085, 0.045, 0.035, 0.9, 0.6, 1.6), 4), part(limb(0.092, 0.062, 0.78, -0.085, 0.46, 0), 3), part(limb(0.092, 0.062, 0.78, 0.085, 0.46, 0), 3), part(ball(0.165, 0, 0.87, 0, 1.06, 0.62, 0.8, 12), 3),
     // Shirt: waist to shoulders in one shape
-    part(new THREE.LatheGeometry([[0.158, 0.88], [0.165, 1.02], [0.19, 1.2], [0.195, 1.32], [0.16, 1.4], [0.06, 1.445], [0, 1.45]].map(([x, y]) => new THREE.Vector2(x, y)), 14).scale(1.1, 1, 0.72), 0),
+    part(new THREE.LatheGeometry([[0.158, 0.88], [0.165, 1.02], [0.19, 1.2], [0.195, 1.32], [0.16, 1.4], [0.06, 1.445], [0, 1.45]].map(([x, y]) => new THREE.Vector2(x, y)), n(14)).scale(1.1, 1, 0.72), 0),
     part(cap(0.052, 0.17, -0.232, 1.24, 0), 0, -1), part(cap(0.052, 0.17, 0.232, 1.24, 0), 0, 1), part(limb(0.04, 0.032, 0.27, -0.245, 1.0, 0.012), 1, -1), part(limb(0.04, 0.032, 0.27, 0.245, 1.0, 0.012), 1, 1), part(ball(0.045, -0.247, 0.85, 0.018), 1, -1), part(ball(0.045, 0.247, 0.85, 0.018), 1, 1),
     // Neck, head, hair and cap
-    part(limb(0.05, 0.058, 0.12, 0, 1.47, 0), 1), part(ball(0.112, 0, 1.6, 0.005, 0.9, 1.12, 1, 14), 1), part(ball(0.116, 0, 1.612, -0.022, 0.94, 1.0, 0.95, 12), 4), part(new THREE.SphereGeometry(0.122, 14, 6, 0, 7, 0, 1.5).translate(0, 1.635, -0.004), 2), part(new THREE.CylinderGeometry(0.095, 0.1, 0.014, 14).scale(0.95, 1, 1.15).translate(0, 1.645, 0.095), 2)]);
-  const cg = new THREE.InstancedBufferGeometry(); cg.setAttribute('position', body.attributes.position); cg.setAttribute('normal', body.attributes.normal); cg.setAttribute('aK', body.attributes.aK); cg.setAttribute('aArm', body.attributes.aArm);
+    part(limb(0.05, 0.058, 0.12, 0, 1.47, 0), 1), part(ball(0.112, 0, 1.6, 0.005, 0.9, 1.12, 1, 14), 1), part(ball(0.116, 0, 1.612, -0.022, 0.94, 1.0, 0.95, 12), 4), part(new THREE.SphereGeometry(0.122, n(14), n(6), 0, 7, 0, 1.5).translate(0, 1.635, -0.004), 2), part(new THREE.CylinderGeometry(0.095, 0.1, 0.014, n(14)).scale(0.95, 1, 1.15).translate(0, 1.645, 0.095), 2)]);
+  };
+  const figures = [person(true), person(false)].map((body) => { const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'aK', 'aArm']) g.setAttribute(k, body.attributes[k]); return g; });
   const place = [], c1 = [], c2 = [], c3 = [], col = new THREE.Color(), push = (arr, set) => { col.set(set[Math.floor(R() * set.length)]); arr.push(col.r, col.g, col.b); };
   for (const [x, d] of spots) { place.push(x, h(x, -d) + 0.02, -d, Math.atan2(g.x - x, d - g.d) + (R() - 0.5) * 0.4); push(c1, shirts); push(c2, skin); push(c3, hats); }
   const ia = (a, n) => new THREE.InstancedBufferAttribute(new Float32Array(a), n);
-  cg.setAttribute('aP', ia(place, 4)); cg.setAttribute('aC1', ia(c1, 3)); cg.setAttribute('aC2', ia(c2, 3)); cg.setAttribute('aC3', ia(c3, 3)); cg.instanceCount = spots.length;
+  const each = { aP: ia(place, 4), aC1: ia(c1, 3), aC2: ia(c2, 3), aC3: ia(c3, 3) }; for (const g of figures) { for (const k in each) g.setAttribute(k, each[k]); g.instanceCount = spots.length; }
   const cheer = { value: 0 }, cm = new THREE.MeshLambertMaterial({ color: 0xffffff });
   cm.onBeforeCompile = (s) => {
     s.uniforms.uT = uniforms.time; s.uniforms.uCheer = cheer;
@@ -84,7 +87,9 @@ export function buildDressing(course, terrain, uniforms, yards) {
         vec3 transformed = vec3(pp.x * cs + pp.z * sn, pp.y, -pp.x * sn + pp.z * cs) + aP.xyz;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vC;').replace('#include <color_fragment>', 'diffuseColor.rgb = vC;');
   };
-  const crowd = new THREE.Mesh(cg, cm); crowd.frustumCulled = false; crowd.receiveShadow = true; group.add(crowd);
+  const crowd = new THREE.Mesh(figures[0], cm); crowd.receiveShadow = true;
+  const ring = new THREE.Box3(); for (let i = 0; i < place.length; i += 4) ring.expandByPoint(new THREE.Vector3(place[i], place[i + 1] + 1, place[i + 2])); const around = ring.getBoundingSphere(new THREE.Sphere()); around.radius += 2; for (const g of figures) g.boundingSphere = around;
+  group.add(crowd);
   const blobs = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0b1a08, transparent: true, opacity: 0.32, depthWrite: false }), spots.length), o = new THREE.Object3D();
   spots.forEach(([x, d], i) => { o.position.set(x + 0.2, h(x + 0.2, -d + 0.15) + 0.05, -d + 0.15); o.scale.set(0.46, 1, 0.26); o.rotation.y = -0.63; o.updateMatrix(); blobs.setMatrixAt(i, o.matrix); }); blobs.renderOrder = 2; blobs.frustumCulled = false; group.add(blobs);
   const rope = []; stakes.forEach(([x, d, i], n) => {
@@ -101,7 +106,8 @@ export function buildDressing(course, terrain, uniforms, yards) {
   const w = course.def.water[0]; if (w) for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(dg, mat); m.scale.setScalar(i ? 0.9 : 1.05); ducks.add(m); } group.add(ducks);
   return {
     group, crowd: [crowd, blobs, rp], cheer, spots,
-    update(t) {
+    update(t, cam) {
+      if (cam) crowd.geometry = figures[around.center.distanceTo(cam) - around.radius > 45 ? 1 : 0];
       ducks.children.forEach((m, i) => { const a = t * 0.02 + i * 0.09 + Math.sin(t * 0.13 + i * 2) * 0.03, x = w.x - 9 + Math.cos(a) * 9 + i * 0.6, z = -w.d + 20 + Math.sin(a) * 20; m.position.set(x, course.def.waterLevel + Math.sin(t * 1.3 + i) * 0.012, z); m.rotation.y = -a + Math.PI; });
     },
   };

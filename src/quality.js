@@ -5,6 +5,8 @@ export const LEVELS = {
   high: { name: 'High', scale: 2, grass: 1, leaves: 1, plants: 1, particles: 1, shadow: 4096, mirror: 256 },
 };
 const ORDER = ['low', 'medium', 'high'];
+/** From heaviest to lightest. The second number softens the picture slightly, the cheapest and least visible saving. */
+const STEPS = [['high', 1], ['high', 0.84], ['medium', 0.92], ['medium', 0.78], ['low', 0.94], ['low', 0.78], ['low', 0.66]];
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const put = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
 
@@ -19,36 +21,39 @@ export function guess(gpu, bootMs, cores = navigator.hardwareConcurrency || 4, m
   return ORDER[n];
 }
 
+export const LATE = 1 / 48; // a frame that missed its turn on a 60 a second screen
+const WINDOW = 45, ALLOWED = 0.1;
+const saved = () => { const s = get('tp.step'); return s !== null && STEPS[+s] ? +s : -1; };
+
 export function createQuality({ renderer, bootMs, apply }) {
-  let choice = ORDER.includes(get('tp.gfx')) ? get('tp.gfx') : 'auto', level = 'high', soft = 1;
-  let sum = 0, count = 0, bad = 0, trial = null, settled = false;
+  let choice = ORDER.includes(get('tp.gfx')) ? get('tp.gfx') : 'auto', step = 0;
+  let sum = 0, count = 0, late = 0, bad = 0, slow = null, trial = null, settled = false;
   const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'), gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-  const auto = () => (ORDER.includes(get('tp.auto')) ? get('tp.auto') : guess(gpu, bootMs));
-  const set = (l, s = 1) => { level = l; soft = s; apply(l, s); sum = count = bad = 0; };
+  const first = (l) => STEPS.findIndex((s) => s[0] === l), auto = () => (saved() >= 0 ? saved() : first(guess(gpu, bootMs)));
+  const set = (n) => { step = n; sum = count = late = bad = 0; slow = null; apply(STEPS[n][0], choice === 'auto' ? STEPS[n][1] : n === first(choice) ? 1 : STEPS[n][1]); };
+  const start = () => { trial = null; settled = false; set(choice === 'auto' ? auto() : first(choice)); };
   return {
-    gpu, get choice() { return choice; }, get level() { return level; },
-    start() { set(choice === 'auto' ? auto() : choice); },
-    choose(q) { choice = q; put('tp.gfx', q === 'auto' ? null : q); trial = null; settled = false; set(q === 'auto' ? auto() : q); },
-    reset() { sum = count = 0; },
-    /** Called for each drawn frame. Changes wait for a calm moment, never mid-swing or mid-flight. */
+    gpu, get choice() { return choice; }, get level() { return STEPS[step][0]; }, get step() { return step; },
+    start, choose(q) { choice = q; put('tp.gfx', q === 'auto' ? null : q); if (q === 'auto') put('tp.step', null); start(); },
+    reset() { sum = count = late = 0; },
+    /** Called for each drawn frame. Counts late frames all the time, but changes wait for a calm moment, never mid-swing or mid-flight. */
     frame(dt, calm) {
       if (settled || dt > 0.25) return;
-      sum += dt;
-      if (++count < 50) return;
-      const avg = sum / count; sum = count = 0;
-      if (avg < 1 / 43) { bad = 0; if (trial) { if (choice === 'auto' && trial.level !== level) put('tp.auto', level); trial = null; } return; }
-      // One slow spell can be anything. Two in a row is the phone.
-      if (++bad < 2 && !trial) return;
-      if (!calm) return;
-      if (trial && avg > trial.avg * 0.9 && trial.level !== level) {
-        // Lighter graphics changed nothing, so something else sets the pace, such as low power mode. Put them back.
-        const t = trial; trial = null; settled = true; set(t.level, t.soft); return;
+      sum += dt; if (dt > LATE) late++;
+      if (++count >= WINDOW) {
+        const avg = sum / count, share = late / count; sum = count = late = 0;
+        if (share <= ALLOWED) { bad = 0; slow = null; if (trial) { if (choice === 'auto') put('tp.step', step); trial = null; } } else { bad++; slow = { avg, share }; }
       }
-      trial = trial && trial.level !== level ? null : trial || { avg, level, soft };
-      const i = ORDER.indexOf(level);
-      if (choice === 'auto' && i > 0 && soft < 0.9) set(ORDER[i - 1]); else if (soft > 0.65) set(level, soft * 0.8); else settled = true;
+      // One slow spell can be anything. Two in a row is the phone.
+      if (!slow || !calm || bad < (trial ? 1 : 2)) return;
+      if (trial && slow.avg > trial.avg * 0.94 && slow.share > trial.share * 0.7) {
+        // Two steps lighter and no quicker: something else sets the pace, such as low power mode. Put the picture back.
+        if (trial.tries >= 2) { const t = trial; trial = null; set(t.step); settled = true; return; }
+      } else trial = null;
+      const next = STEPS[step + 1]; if (!next || (choice !== 'auto' && next[0] !== choice)) { if (choice === 'auto') put('tp.step', step); settled = true; return; }
+      trial = trial ? { ...trial, tries: trial.tries + 1 } : { ...slow, step, tries: 1 }; set(step + 1);
     },
   };
 }
 /** Read before the picture is created, because edge smoothing can't be switched later. */
-createQuality.saved = () => get('tp.gfx') || get('tp.auto') || '';
+createQuality.saved = () => get('tp.gfx') || (saved() >= 0 ? STEPS[saved()][0] : '');

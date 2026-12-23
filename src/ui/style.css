@@ -9,7 +9,8 @@ body, button { font: 600 16px/1.15 Bric, system-ui, -apple-system, sans-serif; c
 #app { position: absolute; inset: 0; overflow: hidden; overflow: clip; touch-action: none; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .5s; touch-action: none; }
 #app:not([data-state=load]) canvas { opacity: 1; }
-#swing { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#swing { position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0; will-change: transform; }
+#veil { position: absolute; inset: 0; background: var(--ink); opacity: 0; pointer-events: none; visibility: hidden; } #veil.on { visibility: visible; animation: veil .5s ease-out forwards; } @keyframes veil { from { opacity: 1; } to { opacity: 0; } }
 small { display: block; font-size: 13px; font-weight: 600; color: var(--soft); }
 b { font-weight: 750; }
 .card { background: var(--cream); border-radius: 14px; box-shadow: 0 3px 0 var(--ink); border: 2px solid var(--ink); }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { NOISE } from './look.js';
+import { rng } from '../sim/dmath.js';
 
 function lines(ranges) {
   const out = [];
@@ -16,16 +16,29 @@ function lines(ranges) {
  * so blades always grow out of ground that matches them.
  */
 export const TURF_GLSL = `
-  uniform sampler2D uMask; uniform sampler2D uGeo; uniform vec4 uB; ${NOISE}
+  uniform sampler2D uMask; uniform sampler2D uGeo; uniform sampler2D uDet; uniform sampler2D uTint; uniform vec4 uB;
+  // The slow drift of color over the turf comes from one small repeating sheet, read once:
+  // R light and dark rough, G sun-dried patches, B fairway shading.
+  float h2(vec2 p){ p = fract(p * vec2(.1031,.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
   vec4 maskAt(vec2 q){ vec2 u = (q - uB.xy) / uB.zw; vec4 sd = (texture2D(uMask, u) - .5) * 12.; vec2 o = max(-u, u - 1.); return mix(sd, vec4(6.), step(0., max(o.x, o.y))); }
   vec4 geoAt(vec2 q){ return texture2D(uGeo, (q - uB.xy) / uB.zw); }
+  vec4 tintAt(vec2 q){ return texture2D(uTint, q / 256.); }
   float stripeAt(vec2 q){ return smoothstep(-.1, .1, sin((q.x + q.y * .16) * .62)); }
   float stripe2(vec2 q){ return smoothstep(-.1, .1, sin((q.y - q.x * .16) * .5)); }
-  vec3 roughCol(vec2 q, float deep){ float a = vn(q * .06), b = vn(q * .31 + 9.);
-    vec3 c = mix(vec3(.06,.135,.035), vec3(.115,.205,.05), a * .65 + b * .35);
-    c = mix(c, vec3(.2,.2,.075), smoothstep(.55, .9, vn(q * .045 + 31.)) * .55);
+  vec3 roughCol(vec4 t, float deep){
+    vec3 c = mix(vec3(.06,.135,.035), vec3(.115,.205,.05), t.r);
+    c = mix(c, vec3(.2,.2,.075), t.g * .55);
     return mix(c, c * vec3(.8,.84,.72), deep); }
-  vec3 fairCol(vec2 q){ return mix(vec3(.105,.235,.055), vec3(.175,.325,.08), stripeAt(q) * .72 + stripe2(q) * .28) * (.94 + .12 * vn(q * .09)); }`;
+  vec3 fairCol(vec2 q, vec4 t){ return mix(vec3(.105,.235,.055), vec3(.175,.325,.08), stripeAt(q) * .72 + stripe2(q) * .28) * (.94 + .12 * t.b); }`;
+
+/** Repeating 256 m sheet of soft noise, one texel a metre. */
+function tintTexture() {
+  const N = 256, out = new Uint8Array(N * N * 4), R = rng(77), sm = (t) => t * t * (3 - 2 * t);
+  const noise = (cells) => { const g = Float32Array.from({ length: cells * cells }, () => R()), k = cells / N; return (x, y) => { const u = x * k, v = y * k, i = u | 0, j = v | 0, f = sm(u - i), h = sm(v - j), a = j * cells, b = ((j + 1) % cells) * cells, n = (i + 1) % cells; return (g[a + i] * (1 - f) + g[a + n] * f) * (1 - h) + (g[b + i] * (1 - f) + g[b + n] * f) * h; }; };
+  const wide = noise(15), fine = noise(79), dry = noise(12), fair = noise(23);
+  for (let y = 0, k = 0; y < N; y++) for (let x = 0; x < N; x++, k += 4) { out[k] = 255 * (wide(x, y) * 0.65 + fine(x, y) * 0.35); out[k + 1] = 255 * sm(Math.max(0, Math.min(1, (dry(x, y) - 0.55) / 0.35))); out[k + 2] = 255 * fair(x, y); out[k + 3] = 255; }
+  const t = new THREE.DataTexture(out, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+}
 
 /** One continuous mesh whose grid is fine around the green and coarse far away. */
 export function buildTerrain(course, uniforms, detail) {
@@ -88,43 +101,52 @@ export function buildTerrain(course, uniforms, detail) {
   const half = new Uint16Array(geoD.length); for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(geoD[i]);
   const geoT = new THREE.DataTexture(half, mw, mh, THREE.RGBAFormat, THREE.HalfFloatType);
   geoT.magFilter = geoT.minFilter = THREE.LinearFilter; geoT.needsUpdate = true;
-  const shared = { uMask: { value: mask }, uGeo: { value: geoT }, uB: { value: new THREE.Vector4(bx0, bd0, bx1 - bx0, bd1 - bd0) } };
+  const shared = { uTint: { value: tintTexture() }, uDet: { value: detail }, uMask: { value: mask }, uGeo: { value: geoT }, uB: { value: new THREE.Vector4(bx0, bd0, bx1 - bx0, bd1 - bd0) } };
 
-  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const turf = (cup) => {
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff }); if (cup) mat.defines = { CUP: 1 };
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared, { uDet: { value: detail }, uCup: uniforms.cup, uGrid: uniforms.grid, uWater: { value: def.waterLevel } });
+    Object.assign(s.uniforms, shared, { uCup: uniforms.cup, uGrid: uniforms.grid, uWater: { value: def.waterLevel } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW; uniform sampler2D uDet; uniform vec4 uCup; uniform float uWater; uniform float uGrid; float gTurf = 0.; float gSpec = 0.; ${TURF_GLSL}`)
+      varying vec3 vW; uniform vec4 uCup; uniform float uWater; uniform float uGrid; float gTurf = 0.; float gSpec = 0.; ${TURF_GLSL}`)
       .replace('#include <color_fragment>', `
       vec2 q = vec2(vW.x, -vW.z);
+      #ifdef CUP
       vec2 cq = vW.xz - uCup.xy;
       if (dot(cq, cq) < uCup.z) discard;
+      #endif
+      vec2 qx = dFdx(q), qy = dFdy(q);
       vec4 sd = maskAt(q); vec4 ge = geoAt(q);
       float dist = length(vViewPosition);
       float aa = clamp(dist * .004, .015, 1.2);
       float near = 1. - smoothstep(10., 70., dist), close = 1. - smoothstep(4., 22., dist);
-      vec4 d1 = texture2D(uDet, q * .55); d1.g = texture2D(uDet, q * .95).g; vec4 d2 = texture2D(uDet, q.yx * .137 + .37);
+      vec4 d1 = texture2D(uDet, q * .55), tn = tintAt(q); vec4 d2 = texture2D(uDet, q.yx * .137 + .37);
+      d1.g = texture2D(uDet, q * .95).g;
       // Rough: clumpy, darker down among the blades.
       float edge = (d1.a - .5) * .5 * near;
-      vec3 col = roughCol(q, ge.g);
+      vec3 col = roughCol(tn, ge.g);
       col *= 1. + ((d1.r - .5) * 1.25 * near + (d2.r - .5) * .9 * (1. - close * .5)) * .9;
       col = mix(col, vec3(.13,.1,.045) * (.7 + d2.a * .7), smoothstep(.5, 1., ge.b) * .45);
       // First cut, then the mown fairway.
-      vec3 fw = fairCol(q) * (1. + (d1.g - .5) * .75 * near + (d2.g - .5) * .3);
+      vec3 fw = fairCol(q, tn) * (1. + (d1.g - .5) * .75 * near + (d2.g - .5) * .3);
       col = mix(col, mix(col, fw * .82, .55), 1. - smoothstep(1.5 - aa, 1.7 + aa, sd.r + edge));
       col = mix(col, fw, 1. - smoothstep(-aa, aa, sd.r + edge * .5));
       vec3 fr = vec3(.135,.275,.065) * (1. + (d1.g - .5) * .6 * near);
       col = mix(col, fr, 1. - smoothstep(1.8 - aa, 1.8 + aa, sd.g));
+      if (sd.g < aa) {
+      // The tight nap of the green, only right by your feet.
+      float tight = 0.; if (dist < 5.) tight = (textureLod(uDet, q.yx * 7.3, log2(max(length(qx), length(qy)) * 3738. + .001)).g - .5) * .5 * (1. - smoothstep(1.5, 5., dist));
       float s2 = smoothstep(-.1, .1, sin((q.x * .8 - q.y * .6) * 1.9)), s3 = smoothstep(-.1, .1, sin((q.x * .6 + q.y * .8) * 1.9));
-      vec3 gr = mix(vec3(.165,.355,.1), vec3(.23,.44,.135), s2 * .7 + s3 * .3) * (1. + ((texture2D(uDet, q * 2.1).g - .5) * .34 * close + (texture2D(uDet, q.yx * 7.3).g - .5) * .5 * (1. - smoothstep(1.5, 5., dist))) + (d2.a - .5) * .06);
+      vec3 gr = mix(vec3(.165,.355,.1), vec3(.23,.44,.135), s2 * .7 + s3 * .3) * (1. + ((d1.g - .5) * .3 * close + tight) + (d2.a - .5) * .06);
       if (uGrid > .01) {
-        vec2 e = abs(fract(q + .5) - .5), w = fwidth(q) * .75 + .008;
+        vec2 e = abs(fract(q + .5) - .5), w = (abs(qx) + abs(qy)) * .75 + .008;
         float l = max(1. - smoothstep(w.x * .5, w.x * 1.5, e.x), 1. - smoothstep(w.y * .5, w.y * 1.5, e.y));
         gr = mix(gr, vec3(.1, .25, .06), l * .4 * uGrid * (1. - smoothstep(10., 24., dist)));
       }
       col = mix(col, gr, 1. - smoothstep(-aa, aa, sd.g));
+      }
       col = mix(col, mix(vec3(.13,.28,.065), vec3(.195,.37,.09), smoothstep(-.06, .06, sin(q.x * 3.1416 / 1.05))) * (1. + (d1.g - .5) * .7 * near), 1. - smoothstep(-aa, aa, sd.a));
       gTurf = 1.;
       // Bunkers: a shaded lip, raked sand, damp towards the middle.
@@ -146,10 +168,19 @@ export function buildTerrain(course, uniforms, detail) {
         outgoingLight *= 1. - .3 * ge.b; }
       #include <opaque_fragment>`);
   };
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true;
-  mesh.matrixAutoUpdate = false;
-  return { mesh, meshHeight, shared, tris: idx.length / 3 };
+  return mat; };
+  // Cut into tiles, so whatever is out of view costs nothing. Only the tile with the cup has to test for the hole.
+  const plain = turf(false), holed = turf(true), mesh = new THREE.Group(), cuts = (n, k) => Array.from({ length: k + 1 }, (_, i) => Math.round(((n - 1) * i) / k)), CI = cuts(nx, 5), CJ = cuts(nd, 9), tiles = [];
+  for (let b = 0; b < CJ.length - 1; b++) for (let a = 0; a < CI.length - 1; a++) {
+    const part = new Uint32Array((CI[a + 1] - CI[a]) * (CJ[b + 1] - CJ[b]) * 6), tile = new THREE.BufferGeometry(), box = new THREE.Box3(), v = new THREE.Vector3();
+    for (let j = CJ[b], k = 0; j < CJ[b + 1]; j++) { const from = (j * (nx - 1) + CI[a]) * 6; part.set(idx.subarray(from, from + (CI[a + 1] - CI[a]) * 6), k); k += (CI[a + 1] - CI[a]) * 6; }
+    for (let j = CJ[b]; j <= CJ[b + 1]; j++) for (let i = CI[a]; i <= CI[a + 1]; i++) box.expandByPoint(v.fromArray(pos, (j * nx + i) * 3));
+    tile.setAttribute('position', geo.attributes.position); tile.setAttribute('normal', geo.attributes.normal); tile.setIndex(new THREE.BufferAttribute(part, 1)); tile.boundingBox = box; tile.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const m = new THREE.Mesh(tile, plain); m.receiveShadow = true; m.matrixAutoUpdate = false; mesh.add(m); tiles.push(m);
+  }
+  /** Tell the ground where the hole is cut. */
+  const setCup = (x, z) => { for (const t of tiles) { const b = t.geometry.boundingBox; t.material = x > b.min.x - 0.2 && x < b.max.x + 0.2 && z > b.min.z - 0.2 && z < b.max.z + 0.2 ? holed : plain; } };
+  return { mesh, meshHeight, shared, setCup };
 }
 
 /**
@@ -170,7 +201,7 @@ export function buildGrass(shared, uniforms) {
     for (let i = N * N - 1, s = 7; i > 0; i--) { s = (s * 16807) % 2147483647; const j = s % (i + 1); for (const o of [0, 1]) { const q = cell[i * 2 + o]; cell[i * 2 + o] = cell[j * 2 + o]; cell[j * 2 + o] = q; } }
     const g = new THREE.InstancedBufferGeometry(); g.setIndex(idx);
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-    g.setAttribute('aB', new THREE.Float32BufferAttribute(bl, 4)); g.setAttribute('aI', new THREE.InstancedBufferAttribute(cell, 2)); g.instanceCount = N * N;
+    g.setAttribute('aB', new THREE.Float32BufferAttribute(bl, 4)); const seen = new THREE.InstancedBufferAttribute(new Float32Array(cell), 2); seen.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aI', seen); g.instanceCount = 0;
     const m = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }), own = { uC: { value: new THREE.Vector2() }, uSp: { value: sp }, uR: { value: (N * sp) / 2 }, uSz: { value: new THREE.Vector2(wide, tall) } };
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, shared, own, { uT: uniforms.time, uWind: uniforms.wind, uBall: uniforms.ball });
@@ -182,20 +213,20 @@ export function buildGrass(shared, uniforms) {
         vec4 sd = maskAt(q), ge = geoAt(q); float hx = geoAt(q + vec2(1.2, 0.)).r, hd = geoAt(q + vec2(0., 1.2)).r;
         vec3 objectNormal = normalize(vec3(ge.r - hx, 1.2, hd - ge.r));`)
         .replace('#include <begin_vertex>', `
-        float rough = smoothstep(.0, 1.6, sd.r), tall = mix(.017, mix(.055, .15 + .09 * vn(q * .4), ge.g), rough);
+        vec4 tn = tintAt(q); float rough = smoothstep(.0, 1.6, sd.r), tall = mix(.017, mix(.055, .15 + .09 * tn.r, ge.g), rough);
         tall = mix(.02, tall, smoothstep(1.7, 2.1, sd.g)) * step(0., sd.g) * smoothstep(-.1, .1, sd.b);
         tall = mix(.012, tall, smoothstep(-.1, .1, sd.a)) * smoothstep(-.6, 1., ge.a - 5.4);
         tall *= 1. - .3 * smoothstep(.4, 1., ge.b);
         float far = distance(q, uC) / uR; tall *= 1. - smoothstep(.62, .98, far);
-        vec3 root = vec3(q.x, ge.r - .006, -q.y);
+        vec3 root = vec3(q.x, ge.r - .006, -q.y); tall *= 1. - smoothstep(8., 14., cameraPosition.y - root.y);
         tall *= mix(uBall.w, 1., smoothstep(.12, .55, distance(root.xz, uBall.xz))) * smoothstep(.5, 1.3, distance(root, cameraPosition));
         float hh = tall * aB.z * (.7 + r3 * .6) * uSz.y;
-        float gust = .5 + .5 * sin(uT * 1.7 + dot(q, normalize(uWind.xy + .001)) * -.55 + vn(q * .2) * 5.);
+        float gust = .5 + .5 * sin(uT * 1.7 + dot(q, normalize(uWind.xy + .001)) * -.55 + tn.b * 5.);
         vec2 lean = vec2(sin(aB.w * 2.1 + r1 * 6.), cos(aB.w * 1.3 + r2 * 6.)) * .42 + uWind * (.05 + .1 * gust) + vec2(sin(uT * 5. + r1 * 40.), 0.) * .05;
         float tip = position.y; vec2 px = aB.xy * uSz.x * (1. + rough * .7);
         vec3 transformed = root + vec3(px.x + lean.x * hh * tip, hh * tip * (1. - .12 * dot(lean, lean)), px.y + lean.y * hh * tip);
         if (hh < .003) transformed = vec3(0., -50., 0.);
-        vec3 base = mix(fairCol(q), roughCol(q, ge.g), smoothstep(-.1, .1, sd.r)); base = mix(base, vec3(.145,.29,.068), step(sd.g, 1.8)); base = mix(base, vec3(.165,.33,.08), step(sd.a, 0.));
+        vec3 base = mix(fairCol(q, tn), roughCol(tn, ge.g), smoothstep(-.1, .1, sd.r)); base = mix(base, vec3(.145,.29,.068), step(sd.g, 1.8)); base = mix(base, vec3(.165,.33,.08), step(sd.a, 0.));
         vG = base * mix(.62, 1.55 + r3 * .55, tip) * mix(vec3(1.), vec3(1.25, 1.02, .7), r1 * r1 * rough * tip);`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;')
         .replace('#include <color_fragment>', 'diffuseColor.rgb = vG;')
@@ -203,9 +234,10 @@ export function buildGrass(shared, uniforms) {
         .replace('#include <opaque_fragment>', `{ float back = pow(max(dot(-normalize(vViewPosition), directionalLights[0].direction), 0.), 2.); outgoingLight += reflectedLight.directDiffuse * vec3(1.05, 1., .5) * back * 1.3; }\n#include <opaque_fragment>`);
     };
     const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh);
-    return { mesh, own, total: N * N, reach: (N * sp) / 2 };
+    return { mesh, own, total: N * N, use: N * N, reach: (N * sp) / 2, cell, seen, sp, g };
   };
   const a = layer(84, 0.15, 8, 0.0075, 1), b = layer(96, 0.42, 9, 0.02, 1.25);
+  let was = null, on = true;
   return {
     group,
     /** Slide the patch to just ahead of the lens. */
@@ -213,6 +245,22 @@ export function buildGrass(shared, uniforms) {
       const dx = look.x - cam.x, dz = look.z - cam.z, l = Math.hypot(dx, dz) || 1;
       for (const L of [a, b]) L.own.uC.value.set(cam.x + (dx / l) * L.reach * 0.78, -(cam.z + (dz / l) * L.reach * 0.78));
     },
-    setLevel(k) { a.mesh.geometry.instanceCount = Math.round(a.total * k); b.mesh.geometry.instanceCount = Math.round(b.total * k); group.visible = k > 0; for (const L of [a, b]) L.own.uSz.value.x = (L === a ? 0.0075 : 0.02) * (k < 1 ? 1.35 : 1); },
+    /** Send only the tufts the lens can see: a phone held upright sees a narrow slice. high: metres above the ground. */
+    cull(camera, high) {
+      group.visible = on && high < 14; if (!group.visible) { was = null; return; }
+      const e = camera.matrixWorld.elements, x = e[12], z = e[14], fl = Math.hypot(e[8], e[10]) || 1, fx = -e[8] / fl, fz = -e[10] / fl;
+      if (was && Math.hypot(x - was[0], z - was[1]) < 0.22 && fx * was[2] + fz * was[3] > 0.9997 && was[4] === camera.fov && was[5] === camera.aspect) return; was = [x, z, fx, fz, camera.fov, camera.aspect];
+      // Looking down widens the slice near the feet, so it starts from a point behind the lens.
+      const down = Math.min(1.2, Math.asin(Math.min(1, Math.abs(e[9])))), t = Math.tan((camera.fov * Math.PI) / 360), k = (camera.aspect * t) / Math.max(0.35, Math.cos(down) - Math.sin(down) * t) + 0.03, pad = 0.9 + high * 0.25;
+      for (const L of [a, b]) {
+        const c = L.cell, o = L.seen.array, sp = L.sp, bx = Math.floor(L.own.uC.value.x / sp), bz = Math.floor(L.own.uC.value.y / sp), r2 = L.reach * L.reach, ux = L.own.uC.value.x, uz = L.own.uC.value.y; let n = 0;
+        for (let i = 0; i < L.use; i++) {
+          const wx = (c[i * 2] + bx + 0.5) * sp, wd = (c[i * 2 + 1] + bz + 0.5) * sp, cx = wx - ux, cd = wd - uz; if (cx * cx + cd * cd > r2) continue;
+          const rx = wx - x, rz = -wd - z, f = rx * fx + rz * fz, s = Math.abs(rx * fz - rz * fx); if (f < -0.6 || s > f * k + pad) continue; o[n * 2] = c[i * 2]; o[n * 2 + 1] = c[i * 2 + 1]; n++;
+        }
+        L.g.instanceCount = n; L.seen.clearUpdateRanges(); L.seen.addUpdateRange(0, n * 2); L.seen.needsUpdate = true; L.mesh.visible = n > 0;
+      }
+    },
+    setLevel(k) { for (const L of [a, b]) { L.use = Math.round(L.total * k); L.own.uSz.value.x = (L === a ? 0.0075 : 0.02) * (k < 1 ? 1.35 : 1); } on = k > 0; was = null; },
   };
 }

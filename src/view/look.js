@@ -67,8 +67,8 @@ export const SKY_GLSL = `
 export function buildSky(renderer, uniforms) {
   const tile = cloudTile(renderer);
   const m = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 20), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uC: { value: tile }, uT: uniforms.time },
-    vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    side: THREE.BackSide, depthWrite: false, depthFunc: THREE.LessEqualDepth, fog: false, uniforms: { uC: { value: tile }, uT: uniforms.time },
+    vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = gl_Position.w * .999999; }',
     fragmentShader: `varying vec3 v; uniform sampler2D uC; uniform float uT; ${SKY_GLSL}
       void main(){ vec3 d = normalize(v); vec3 c = skyBase(d); float s = max(dot(d, ${v3(MOOD.sun)}), 0.), h = max(d.y, 0.);
         // High thin cloud, stretched by the breeze.
@@ -82,7 +82,7 @@ export function buildSky(renderer, uniforms) {
         c += vec3(1.3, 1.05, .7) * smoothstep(.9990, .9995, s) * 2.;
         gl_FragColor = vec4(c, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`,
   }));
-  m.renderOrder = -1; m.frustumCulled = false;
+  m.renderOrder = 10; m.frustumCulled = false; // last of the solid things, so hidden sky is never painted
   return m;
 }
 
