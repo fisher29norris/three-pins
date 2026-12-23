@@ -873,7 +873,7 @@ new ResizeObserver(resize).observe(app);
 const quality = createQuality({ renderer, bootMs: performance.now() - T0, apply: applyLevel }); quality.start(); settingsHud();
 mark('capture'); newHole(); resize(); flow.boot(); step(0.001); mark('ready');
 if (!manual) { renderer.compile(scene, camera); requestAnimationFrame((t) => { last = t; loop(t); }); }
-window.__tp = {
+window.__tp = { get visiting() { return !!visiting; },
   quality, uniforms, club, fitCard, hideBall() { ballMesh.visible = ballShadow.visible = false; }, near: nearFor, bank: __bank, applyLevel,
   store, ghosts, flow, camera, chores, pace, get run() { return run; },
   step(dt, draw) { if (visiting) return arrive(dt); if (sprout && SHEETS.includes(state)) tend(50); step(dt); if (draw) doChores(); if (draw) renderer.render(scene, camera); }, THREE, renderer, get course() { return course; }, get hole() { return hole; }, get world() { return world; }, visit, HOLES,

@@ -70,7 +70,7 @@ const copper = make({
   trees: { cactus: ['#2f4a26', '#6f8c4a', '#6f8c4a', '#8aa45a'], juniper: scrub, pine: scrub, round: scrub, oak: scrub, bark: ['#4a3424', '#8a6a4c'] }, turning: [0, 0],
   backdrop: { pine: 0.5, count: 120, hills: [16, 9] }, plants: { reeds: 0.3, tall: 0.5, shrubs: 1.4, shrub: ['#38401f', '#6d7040', '#98975a'], tallTint: '#c9a45e' }, birds: { color: [0.08, 0.04, 0.03], n: 3, r: 34, at: [-10, 52, 214] }, ducks: false,
   dress: { rows: [[-34, 196, -0.9, 16, 16, 3], [36, 190, 0.9, 14, 14, 2]] },
-  fly: [[[60, 30, -110], [6, 4, -168]], [[16, 48, -30], [4, 6, -150]]], sight: [4, 246], title: { x: 4, y: 4, d: 182, r: 58, h: 9, up: 11, turn: 0.25 },
+  fly: [[[60, 30, -110], [6, 4, -168]], [[16, 48, -30], [4, 6, -150]]], sight: [4, 246], arch: [[-27, 6, 9], [-25, 15, 7], [-19, 24, 7], [-12, 29, 7], [-4, 31, 7], [4, 31, 7], [12, 28, 7], [20, 22, 7], [25, 13, 7], [28, 5, 9]], title: { x: 4, y: 4, d: 182, r: 58, h: 9, up: 11, turn: 0.25 },
 });
 
 /* First sun on the peaks, cold clear air. */

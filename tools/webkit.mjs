@@ -9,9 +9,9 @@ try {
   const s = await api('POST', '/session', { capabilities: { alwaysMatch: { 'webkitgtk:browserOptions': { binary: '/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser', args: ['--automation'] } } } }); S = '/session/' + s.sessionId; console.log(s.capabilities.browserName, s.capabilities.browserVersion);
   await api('POST', S + '/timeouts', { script: 600000, pageLoad: 120000 }); await api('POST', S + '/window/rect', { width: 420, height: 860 });
   const js = (script, ...args) => api('POST', S + '/execute/sync', { script, args }), shot = async (n) => fs.writeFileSync(`shots/wk-${n}.png`, Buffer.from(await api('GET', S + '/screenshot'), 'base64'));
-  await api('POST', S + '/url', { url: url + '?manual&seed=7' }); for (let i = 0; i < 60 && !(await js('return !!window.__tp')); i++) await sleep(1000);
+  await api('POST', S + '/url', { url: url + '?manual&seed=7' + (process.env.HOLE ? '&hole=' + process.env.HOLE : '') }); for (let i = 0; i < 60 && !(await js('return !!window.__tp')); i++) await sleep(1000);
   console.log(JSON.stringify(await js('window.__err=[];addEventListener("error",e=>__err.push(e.message));return {ua:navigator.userAgent,gpu:__tp.quality.gpu,boot:window.__boot,state:__tp.s.state}')));
-  await js("localStorage.setItem('tp.taught',31);__tp.quality.choose('high');document.getElementById('bPlay').click();let n=0;while(__tp.s.state!=='aim'&&n++<2000)__tp.step(1/60,n%6===0);for(let i=0;i<30;i++)__tp.step(1/60,false);__tp.step(1e-4,true)"); await shot('aim');
+  await js("localStorage.setItem('tp.taught',31);__tp.quality.choose('high');(location.search.includes('hole=')?__tp.flow.G.free():document.getElementById('bPlay').click());let n=0;while(__tp.s.state!=='aim'&&n++<2000)__tp.step(1/60,n%6===0);for(let i=0;i<30;i++)__tp.step(1/60,false);__tp.step(1e-4,true)"); await shot('aim');
   await js("const s=__tp.s;__tp.shoot({c:0,a:Math.round(s.aim/6.283185*65536),p:960,k:60,s:0});for(let i=0;i<4;i++)__tp.step(1/60,true)"); await shot('swing');
   for (const [n, f] of [['flight', 70], ['land', 200]]) { await js(`for(let i=0;i<${f};i++)__tp.step(1/60,false);__tp.step(1e-4,true)`); await shot(n); }
   console.log(JSON.stringify(await js("let n=0;while(__tp.s.state!=='rest'&&n++<3000)__tp.step(1/60,false);const s=__tp.s;return {rest:s.shot.rest,err:__err,gl:__tp.renderer.getContext().getError()}")));

@@ -81,4 +81,12 @@ test('links already sent keep working', async () => {
     d.results.forEach((q, i) => q.shots && q.shots.forEach((l, h) => { const def = d.round.holes[h], r = playHoleNow(courses[def.h], conditions(HOLES[def.h], def), l.map(([c, a, p, k, s]) => ({ c, a, p, k, s }))); assert.equal(r.strokes, q.scores[h]); assert.deepEqual([r.ball.x, r.ball.z], ends[i][h]); }));
   }
 });
-if (process.env.WRITE_SENT) { const fs = await import('node:fs'); fs.writeFileSync(new URL('./sent-links.json', import.meta.url), JSON.stringify([{ made: 'format 1, rules 1', link: encode(round, five.map(strip), Infinity), key: roundKey(round), ends: five.map((q) => q.ends.map((b) => [b.x, b.z])) }], null, 1) + '\n'); }
+// WRITE_SENT=1 adds rounds on the newest holes. It never touches the ones already there: those are in people's messages.
+if (process.env.WRITE_SENT) {
+  const fs = await import('node:fs'), f = new URL('./sent-links.json', import.meta.url), list = JSON.parse(fs.readFileSync(f));
+  for (const [id, ids] of [[2001, [0, 1, 2]], [2002, [3, 4, 5]]]) {
+    const Q = rng(id), r = { ...newRound(rng(id), id), holes: ids.map((h, i) => ({ h, pin: i, mph: 3 + i * 3, dir: (i * 5) % 16 })) }, three = ['Sam', 'Riley', 'Jo'].map((n, i) => golfer(id + i, n, r, Q, 600000 + i));
+    if (!list.some((l) => l.key === roundKey(r))) list.push({ made: 'format 1, rules 1', link: encode(r, three.map(strip), Infinity), key: roundKey(r), ends: three.map((q) => q.ends.map((b) => [b.x, b.z])) });
+  }
+  fs.writeFileSync(f, JSON.stringify(list, null, 1) + '\n');
+}

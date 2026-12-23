@@ -20,7 +20,7 @@ async function phone() {
     } return __tp.s.state;
   }, [n, wild]);
   const board = () => page.evaluate(() => [...document.querySelectorAll('#bTable .tr:not(.th)')].map((r) => r.querySelector('em').textContent + ' ' + r.querySelector('.nm b').textContent + ' ' + [...r.querySelectorAll('.sc')].map((x) => x.textContent).join('-') + ' = ' + r.querySelector('.tot b').textContent));
-  const text = (id) => page.textContent('#' + id), tap = (id) => page.click('#' + id);
+  const text = (id) => page.textContent('#' + id), land = () => page.evaluate(() => { for (let i = 0; __tp.visiting && i < 600; i++) __tp.step(1 / 60); }), tap = async (id) => { await page.click('#' + id); await land(); };
   const share = async () => { await tap('bShare'); const d = await page.evaluate(() => window.__shared); return { ...d, url: d.url.replace(/\?[^#]*/, '') }; };
   const three = async (w) => { for (let h = 0; h < 3; h++) { await play(99, w); await page.evaluate(() => { for (let i = 0; i < 30; i++) __tp.step(1 / 60); }); if (await state() === 'done') await tap('bAgain'); } };
   return { ctx, page, go, state, snap, play, board, text, tap, share, three, name: (n) => page.fill('#wName', n), close: () => ctx.close() };

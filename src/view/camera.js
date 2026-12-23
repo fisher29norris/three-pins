@@ -1,3 +1,4 @@
+import { themeOf } from './themes.js';
 import * as THREE from 'three';
 
 const V = () => new THREE.Vector3();
@@ -94,7 +95,7 @@ export function* planSteps(shot, from, start, dirx, dirz, pin, course, ground) {
   // Clearance pass: find the lift each moment needs, spread it out, then smooth it.
   if (!shot.putt) {
     const lift = new Float32Array(n), a = V(), c = V();
-    const near = course.trees.filter((t) => { for (let i = 0; i < n; i += 6) if (Math.hypot(P[i * 3] - t.x, P[i * 3 + 2] - t.z) < 28) return true; return false; });
+    const arch = (themeOf(course.def).arch || []).map(([x, y, r]) => ({ x: 4 + x, z: -246, y: ground(4, -246) - 3, canY: y, canR: r, canH: r })), near = [...course.trees, ...arch].filter((t) => { for (let i = 0; i < n; i += 6) if (Math.hypot(P[i * 3] - t.x, P[i * 3 + 2] - t.z) < 28) return true; return false; });
     for (let i = 0; i < n; i++) {
       if ((i & 15) === 0) yield;
       a.fromArray(P, i * 3); ballAt(i / HZ, c);
