@@ -562,7 +562,9 @@ function play(dt) {
   const b = ballPos, sim = course.height(b.x, b.z), off = ground(b.x, b.z) - sim;
   if (!shot.holed || Math.hypot(b.x - pin.x, b.z - pin.z) > CUP) b.y += off * clamp(1 - (b.y - sim) / 4, 0, 1);
   plan.ballAt(t + 0.02, tmp); plan.ballAt(t, tmp2); tmp.sub(tmp2);
-  if (tmp.lengthSq() > 1e-9) { const sp = tmp.length() / 0.02; tmp2.set(tmp.z, 0, -tmp.x).normalize(); ballMesh.rotateOnWorldAxis(tmp2, (sp * dt * rate) / (b.y - sim > 0.2 ? 0.6 : BALL_R)); }
+  // Only a ball moving along the ground or through the air sideways rolls. One dropping straight into the cup has no axis to turn
+  // about, and turning it about nothing wears its shape down to a sliver for the rest of the round.
+  if (tmp.x * tmp.x + tmp.z * tmp.z > 1e-9) { const sp = tmp.length() / 0.02; tmp2.set(tmp.z, 0, -tmp.x).normalize(); ballMesh.rotateOnWorldAxis(tmp2, (sp * dt * rate) / (b.y - sim > 0.2 ? 0.6 : BALL_R)); ballMesh.quaternion.normalize(); }
   plan.pose(playT, cur); runDrama();
   // Lean in while time is stretched.
   zoomIn += ((want < 0.5 ? 1 : 0) - zoomIn) * Math.min(1, dt * 4.5); cur.fov = 50 - (putt ? 4 : 9) * zoomIn;
