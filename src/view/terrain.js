@@ -105,7 +105,7 @@ export function turfKit(uniforms, detail) {
       float wet = 1. - smoothstep(uWater + .1, uWater + uLand.z + (d2.a - .5) * .4 * uLand.z, vW.y);
       col = mix(col, bank * (.7 + d1.b * .6), wet * .85); gTurf *= 1. - wet;
       // Bare rock where it is too steep to mow, banded in some places, and snow high up.
-      float steep = 1. - dot(normalize(vNormal), viewMatrix[1].xyz) + (d2.r - .5) * .1, rocky = smoothstep(uLand.x, uLand.x + .09, steep) * uLand.y * smoothstep(1., 4., sd.g) * smoothstep(-1., 1.5, sd.a) * step(0., sd.b);
+      float steep = 1. - dot(normalize(vNormal), viewMatrix[1].xyz) + (d2.r - .5) * .1, rocky = smoothstep(uLand.x, uLand.x + .09, steep) * uLand.y * smoothstep(1., 4., sd.g) * smoothstep(-1., 1.5, sd.a) * smoothstep(2.5, 5., sd.b);
       if (rocky > .001) { float band = sin(vW.y * 1.9 + tn.b * 5. + sin(vW.y * .47) * 2.) * .5 + .5; vec3 rk3 = mix(rockLo, rock, mix(d2.a * .5 + d2.r * .6, band, uStrata)); col = mix(col, rk3 * (.75 + d2.r * .5), rocky); gTurf *= 1. - rocky; }
       float snow = smoothstep(uLand.w, uLand.w + 9., vW.y + (tn.r - .5) * 16.) * smoothstep(.62, .3, steep); if (snow > .001) { col = mix(col, vec3(.86, .9, .98), snow); gTurf *= 1. - snow; }
       diffuseColor.rgb = col;`)
@@ -132,7 +132,7 @@ export function* buildTerrain(course, uniforms, detail) {
     let h = course.height(X[i], -D[j]);
     // Distant ground swells into hills that frame the hole. Never in play.
     const o = Math.max(0, bx0 - 30 - X[i], X[i] - bx1 - 30, bd0 - 30 - D[j], D[j] - bd1 - 40);
-    h += Math.min(1, o / 200) * (hills[0] + hills[1] * Math.sin(X[i] * 0.011 + 1) * Math.cos(D[j] * 0.009));
+    h += Math.min(1, o / 200) * (def.sea ? Math.min(1, Math.max(0, course.sd.water(X[i], D[j]) / 90)) : 1) * (hills[0] + hills[1] * Math.sin(X[i] * 0.011 + 1) * Math.cos(D[j] * 0.009));
     pos[k++] = X[i]; pos[k++] = h; pos[k++] = -D[j];
   } }
   const idx = new Uint32Array((nx - 1) * (nd - 1) * 6);

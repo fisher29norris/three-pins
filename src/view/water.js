@@ -20,14 +20,14 @@ export function buildWater(course, terrain, uniforms) {
   const def = course.def, group = new THREE.Group(), rip = rippleTexture();
   const U = { uRip: { value: rip }, uCube: { value: null }, uCubeOn: { value: 0 }, uCubeAt: { value: new THREE.Vector3() }, uRing: { value: new THREE.Vector4(0, 0, -99, 0) } };
   const cam = {}; let rt = null;
-  for (const w of def.water) {
+  for (const w of def.sea ? [def.sea] : def.water) {
     const g = new THREE.PlaneGeometry(w.rx * 2 + 20, w.rd * 2 + 20); g.rotateX(-Math.PI / 2);
     U.uCubeAt.value.set(w.x, def.waterLevel + 1.3, -w.d);
     const mat = new THREE.ShaderMaterial({
       transparent: true, fog: true,
       uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), U, terrain.shared, SKY_UNIFORMS, waterColors, { uT: uniforms.time, uWind: uniforms.wind }),
       vertexShader: `varying vec3 w; varying vec3 vFogV; void main(){ vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; vec4 mvPosition = viewMatrix * p; vFogV = mvPosition.xyz; gl_Position = projectionMatrix * mvPosition; }`,
-      fragmentShader: `varying vec3 w; uniform float uT; uniform vec2 uWind; uniform sampler2D uRip; uniform sampler2D uGeo; uniform vec4 uB; uniform samplerCube uCube; uniform float uCubeOn; uniform vec3 uCubeAt; uniform vec4 uRing; uniform vec3 uDeep; uniform vec3 uShallow; uniform float uFoam;
+      fragmentShader: `varying vec3 w; uniform float uT; uniform vec2 uWind; uniform sampler2D uRip; uniform sampler2D uGeo; uniform vec4 uB; uniform samplerCube uCube; uniform float uCubeOn; uniform vec3 uCubeAt; uniform vec4 uRing; uniform vec3 uDeep; uniform vec3 uShallow; uniform float uFoam; uniform float uShine;
         ${SKY_GLSL}
         #include <fog_pars_fragment>
         void main(){
@@ -52,12 +52,14 @@ export function buildWater(course, terrain, uniforms) {
             sky = textureCube(uCube, vec3(-hit.x, hit.y, hit.z)).rgb;
           }
           vec3 deep = mix(uShallow, uDeep, smoothstep(.05, 1.1, depth));
-          vec3 col = mix(deep, sky, clamp(fr * 1.1 + .06, 0., 1.));
+          vec3 col = mix(deep, sky, clamp(fr * 1.1 + .06, 0., uShine));
           float sp = pow(max(dot(r, uSunD), 0.), 420.); col += uHalo * vec3(1., 1.11, 1.39) * sp * 5.;
           // A bright, breathing line where the water meets the bank.
           float lap = .05 + .035 * sin(uT * 1.1 + a.x * 16.) + a.y * .08; col += vec3(.5, .52, .45) * (1. - smoothstep(0., .05, abs(depth - lap))) * uFoam;
           gl_FragColor = vec4(col, smoothstep(-.02, .16, depth) * mix(.72, .97, smoothstep(0., .6, depth)));
+          vec3 clear = gl_FragColor.rgb;
           #include <fog_fragment>
+          gl_FragColor.rgb = mix(clear, gl_FragColor.rgb, mix(.3, 1., uShine)); // open sea keeps its color out to the horizon
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,

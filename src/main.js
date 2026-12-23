@@ -816,7 +816,7 @@ function openWith() {
 function wake() { unlock(); if (!visiting) ambience(env.mph, hole.water.length > 0); }
 const flow = createFlow({
   wake, sfx, toast, show(name, pinView) { hint(''); tween = null; if (pinView !== undefined && pinView !== orbitPin) { orbitPin = pinView; cut = true; } setState(name); },
-  begin(r, quick) { run = r; store.saveRun(r); startSeat(quick); wake(); }, free(i) { unlock(); visit(i, () => { newHole(i); wake(); query.has('at') ? setupShot(true) : startFly(); }); }, idle() { newHole(); }, visit, sow,
+  begin(r, quick) { run = r; store.saveRun(r); startSeat(quick); wake(); }, free(i = HOLES.indexOf(hole)) { unlock(); visit(i, () => { newHole(i); wake(); query.has('at') ? setupShot(true) : startFly(); }); }, idle() { newHole(); }, visit, sow,
   newRound: () => newRound(seedRng()), run: () => run, seat: () => seat, confetti() { orbitPin = true; tmp.copy(pinObj.group.position); confetti.fire(tmp, uniforms.wind.value); },
   /** A clean picture of the green for the results card. */
   photo() {

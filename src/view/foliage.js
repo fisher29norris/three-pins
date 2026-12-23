@@ -162,7 +162,7 @@ export function buildTrees(course, terrain, uniforms, atlas) {
       o.position.set(t.x, terrain.meshHeight(t.x, t.z) - 0.15, t.z); o.rotation.set(0, h * 6.283, 0);
       o.scale.set(t.s, t.s * (kind === 'oak' ? 1 : 0.94 + h2 * 0.16), t.s); o.updateMatrix(); o.matrix.toArray(M, i * 16);
       const v = 0.82 + h2 * 0.34, warm = kind === 'round' && h > 1 - look.turning[0] ? look.turning[1] : 0; // the odd tree already turning
-      c.setRGB(v * (1.02 + warm), v * (1 - warm * 0.1), v * (0.9 - warm * 0.6)).toArray(C, i * 3);
+      c.setRGB(v * (1.02 + warm), v * (1 - warm * 0.1), v * (0.9 - warm * 0.6)); if (look.hues && kind === 'round') { const q = look.hues[Math.floor(((h * 37.3) % 1) * look.hues.length)]; c.r *= q[0]; c.g *= q[1]; c.b *= q[2]; } c.toArray(C, i * 3);
       const top = (k.canY + k.canH) * t.s; ball.push(new THREE.Sphere(new THREE.Vector3(t.x, o.position.y + top / 2, t.z), Math.hypot(top / 2, k.canR * t.s) * 1.12));
     });
     // The same tree twice: whole, and with only the leaves that are still drawn a long way off.

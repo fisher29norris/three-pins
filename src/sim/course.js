@@ -86,7 +86,7 @@ export function buildCourse(def) {
     let h = def.ground(x, d);
     h += noise(x / 46, d / 46, def.seed) * 1.7;
     h += noise(x / 17, d / 17, def.seed + 1) * 0.55 * sstep(-14, 8, sf);
-    h += sstep(16, 75, sf) * def.sideHills + sstep(16, 60, sf) * 2.2 * noise(x / 30, d / 30, def.seed + 2);
+    h += sstep(16, 75, sf) * def.sideHills * (def.sideShape ? def.sideShape(x, d) : 1) + sstep(16, 60, sf) * 2.2 * noise(x / 30, d / 30, def.seed + 2);
     const w = sdWater(x, d);
     if (w < 9) h = mix(def.waterLevel - 1.6, h, sstep(-5, 9, w));
     if (def.islands) for (const i of def.islands) { const q = blob(i, x, d); if (q < 9) h = mix(i.h, h, sstep(-3, 9, q)); }
