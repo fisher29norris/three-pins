@@ -176,6 +176,7 @@ function setState(s) { if (s === 'aim') touchedAt = now; state = s; stateT = 0; 
 
 /** The round in progress, or null while practicing. seat: which player and hole is up. */
 let run = null, seat = null, freeHole = null;
+let unplayed = true; // the hole behind the start screen has not been played yet
 const seedRng = () => rng(query.has('seed') ? +query.get('seed') : (Math.random() * 1e9) | 0);
 /** Set the pin and the wind, and put the ball where these shots left it. */
 function setHole(h, shots = [], others = [], color = 0) {
@@ -819,8 +820,8 @@ function loop(t) {
 function openWith() {
   if (query.has('hole')) return clamp(+query.get('hole') || 0, 0, HOLES.length - 1);
   try { if (location.hash.startsWith('#c=')) return decode(location.hash.slice(3)).round.holes[0].h; } catch {}
-  // Start on one of the easy openers, a different one each visit: a new round begins on the hole behind the start screen.
-  if (query.has('seed')) return 0; const openers = HOLES.map((h, i) => i).filter((i) => HOLES[i].role === 'open'), n = store.visits(); return openers[n % openers.length];
+  // Start on any par 4: the first round begins on the hole behind the start screen, so it is drawn here.
+  if (query.has('seed')) return 0; const openers = HOLES.map((h, i) => i).filter((i) => HOLES[i].role === 'open'), n = Math.floor(Math.random() * openers.length); return openers[n];
 }
 
 /* ----------------------------------------------------------------- buttons */
@@ -828,8 +829,8 @@ function openWith() {
 function wake() { unlock(); if (!visiting) ambience(env.mph, hole.water.length > 0); }
 const flow = createFlow({
   wake, sfx, toast, show(name, pinView) { hint(''); tween = null; if (pinView !== undefined && pinView !== orbitPin) { orbitPin = pinView; cut = true; } setState(name); },
-  begin(r, quick) { run = r; store.saveRun(r); startSeat(quick); wake(); }, free(i = HOLES.indexOf(hole)) { unlock(); visit(i, () => { newHole(i); wake(); query.has('at') ? setupShot(true) : startFly(); }); }, idle() { newHole(); }, visit, sow,
-  newRound: () => newRound(seedRng(), undefined, hole.role === 'open' && !run ? HOLES.indexOf(hole) : -1), run: () => run, seat: () => seat, confetti() { orbitPin = true; tmp.copy(pinObj.group.position); confetti.fire(tmp, uniforms.wind.value); },
+  begin(r, quick) { unplayed = false; run = r; store.saveRun(r); startSeat(quick); wake(); }, free(i = HOLES.indexOf(hole)) { unplayed = false; unlock(); visit(i, () => { newHole(i); wake(); query.has('at') ? setupShot(true) : startFly(); }); }, idle() { newHole(); }, visit, sow,
+  newRound: () => newRound(seedRng(), undefined, unplayed && hole.role === 'open' ? HOLES.indexOf(hole) : -1), run: () => run, seat: () => seat, confetti() { orbitPin = true; tmp.copy(pinObj.group.position); confetti.fire(tmp, uniforms.wind.value); },
   /** A clean picture of the green for the results card. */
   photo(big) {
     const p = pinObj.group.position, turn = sightline(), r = big ? 19 : 20, was = [camera.position.clone(), camera.quaternion.clone(), camera.fov, confetti.mesh.visible], c = document.createElement('canvas');

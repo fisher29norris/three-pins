@@ -33,4 +33,3 @@ export const saveRun = (run) => { write('tp.r.' + roundKey(run.round), run); for
 export const dropRun = (run) => drop('tp.r.' + roundKey(run.round));
 export const loadRun = (key) => { const v = read('tp.r.' + key); return v ? checkRun(v) : null; };
 export const runs = () => keys('tp.r.').map((k) => checkRun(read(k))).filter(Boolean).sort((a, b) => b.at - a.at);
-export function visits() { const n = (read('tp.n') | 0) + 1; write('tp.n', n); return n; }

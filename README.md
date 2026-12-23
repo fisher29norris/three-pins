@@ -8,7 +8,7 @@ Play it: https://fisher29norris.github.io/three-pins/
 - **Links already sent must keep working.** `tests/sent-links.json` holds real ones with the exact finish of every shot. If a change to `src/sim` breaks that test, keep the old physics beside the new and raise `RULES`. Holes and colors are stored by position, so only add to the end of those lists.
 - `node tools/challenge.mjs [small]` plays a five-person challenge on five separate pretend phones, then tries damaged links, closed browsers and pass and play. `crowd.mjs` shows eight ghosts. `cover.mjs` redraws the link preview. `bag.mjs`, `fit.mjs` and `shimmer.mjs` check the clubs, the club card and the far trees.
 - `src/sim` is the ball, clubs and course. It runs on a fixed clock with maths that every browser does identically, so a shot finishes in the same place on every phone.
-- `src/sim/holes` has one file per hole. `src/view/themes.js` gives each its light, colors and trees, and `src/view/landmarks.js` the thing you remember it by. A round is one opener, one par 3 and one par 5.
+- `src/sim/holes` has one file per hole. `src/view/themes.js` gives each its light, colors and trees, and `src/view/landmarks.js` the thing you remember it by. A round is any par 4, any par 3 and any par 5, drawn at random.
 - `src/view` draws it. `src/ui` is the swing meter, sounds and styles.
 - `npm run dev` to work on it, `npm test` to check it, `npm run deploy` to publish.
 - `node tools/bots.mjs` plays the hole with imaginary golfers and checks the camera. `node tools/engine-check.mjs` compares the physics in a second JavaScript engine.

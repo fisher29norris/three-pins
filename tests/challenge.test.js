@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { encode, decode, merge, standings, total, cleanName, LINK_LIMIT, LinkError, roundKey } from '../src/challenge/codec.js';
 import { newRound, newRun, turn, endHole, checkRun } from '../src/challenge/round.js';
-import { HOLES, roleOf } from '../src/sim/holes/index.js';
+import { HOLES } from '../src/sim/holes/index.js';
 import { buildCourse } from '../src/sim/course.js';
 import { conditions, playHoleNow } from '../src/sim/play.js';
 import { CLUBS, PUTTER, YD } from '../src/sim/clubs.js';
@@ -81,8 +81,11 @@ test('links already sent keep working', async () => {
     d.results.forEach((q, i) => q.shots && q.shots.forEach((l, h) => { const def = d.round.holes[h], r = playHoleNow(courses[def.h], conditions(HOLES[def.h], def), l.map(([c, a, p, k, s]) => ({ c, a, p, k, s }))); assert.equal(r.strokes, q.scores[h]); assert.deepEqual([r.ball.x, r.ball.z], ends[i][h]); }));
   }
 });
-test('every round has a hard hole, whichever opener is asked for', () => {
-  const Q = rng(3); for (let i = 0; i < 300; i++) { const open = [-1, 0, 3, 6][i % 4], r = newRound(Q, i, open); assert.ok(r.holes.some((h) => HOLES[h.h].hard)); assert.deepEqual(r.holes.map((h) => roleOf(HOLES[h.h])), ['open', 'three', 'five']); if (open >= 0) assert.equal(r.holes[0].h, open); }
+test('a round is any par 4, any par 3 and any par 5, all equally likely', () => {
+  const Q = rng(3), seen = HOLES.map(() => 0), N = 6000;
+  for (let i = 0; i < N; i++) { const r = newRound(Q, i); assert.deepEqual(r.holes.map((h) => HOLES[h.h].par), [4, 3, 5]); r.holes.forEach((h) => seen[h.h]++); }
+  HOLES.forEach((h, i) => { const fair = N / HOLES.filter((q) => q.par === h.par).length; assert.ok(Math.abs(seen[i] - fair) < fair * 0.15, `${h.name} came up ${seen[i]} times`); });
+  assert.equal(newRound(Q, 1, 3).holes[0].h, 3);
 });
 
 // WRITE_SENT=1 adds rounds on the newest holes. It never touches the ones already there: those are in people's messages.
