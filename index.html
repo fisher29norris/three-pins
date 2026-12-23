@@ -11,7 +11,7 @@
 // GitHub Pages lets phones keep an old page for ten minutes, and an open tab for days.
 // So the page asks which version is newest, and swaps itself for it when no shot is in progress.
 (function () {
-  var mine = '13', busy = false;
+  var mine = '18', busy = false;
   function calm(back) { var a = document.getElementById('app'); return !a || /^(load|title|sorry|invite|board|list|oops)$/.test(a.dataset.state) || (back && a.dataset.state === 'done'); }
   window.__checkUpdate = function (back) {
     if (busy || !window.fetch) return; busy = true;
@@ -33,18 +33,19 @@
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <script type="module" crossorigin src="./assets/index-C5hWaNdZ.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CB7j4zqk.css">
+  <script type="module" crossorigin src="./assets/index-DkjTeqOO.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-C1qwsmLm.css">
 </head>
 <body>
 <div id="app" data-state="load">
   <canvas id="gl" aria-label="Golf course"></canvas>
   <div id="swing" aria-hidden="true"></div>
+  <div id="intro" aria-live="polite"><b id="nName"></b><span id="nInfo"></span><i></i></div>
   <div id="veil" aria-hidden="true"></div>
   <div id="tags"></div>
   <div id="labels"><div id="pinLab" class="lab"><b></b><i></i></div><div id="landLab" class="lab"><b></b><i></i></div></div>
   <header id="top">
-    <div id="holeCard" class="card"><span class="flagno">1</span><span class="hc"><b id="hName"></b><small id="hInfo"></small></span></div>
+    <div id="holeCard" class="card"><span class="flagno" id="hNo">1</span><span class="hc"><b id="hName"></b><small id="hInfo"></small></span></div>
     <div id="wind" class="card"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17.5"/><path id="windArr" d="M20 5 L29 25 L20 20.5 L11 25 Z"/></svg><span><b id="windN"></b><small>mph wind</small></span></div>
   </header>
   <div id="side">
@@ -68,9 +69,15 @@
       <button id="bResume" class="cta" hidden></button>
       <button id="bPlay" class="cta">Play 3 holes</button>
       <div class="pair"><button id="bPass" class="alt">Pass and play</button><button id="bFree" class="alt">Practice</button></div>
-      <div class="foot"><button id="bList" class="link" hidden>Your challenges</button><small id="ver">Version 13</small></div>
+      <div class="foot"><button id="bList" class="link" hidden>Your challenges</button><small id="ver">Version 18</small></div>
     </div>
   </section>
+  <section id="ace" class="screen">
+    <h2>Hole<br>in one</h2>
+    <div class="plate"><small id="eWho"></small><div id="eFacts"><div><b></b><small></small></div><div><b></b><small></small></div><div><b></b><small></small></div></div>
+      <div class="pair"><button id="ePic" class="alt">Picture</button><button id="eGo" class="alt">Keep going</button></div></div>
+  </section>
+  <section id="holes" class="screen"><div class="sheet"><h2>Pick a hole</h2><div class="scroll" id="hRows"></div><button id="hBack" class="link">Back</button></div></section>
   <section id="done" class="screen">
     <div class="sheet"><small id="dHole"></small><h2 id="dName"></h2>
       <div id="dBig"><b id="dScore"></b><span id="dVs"></span></div><div id="dNum"></div>
