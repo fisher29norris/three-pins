@@ -82,6 +82,26 @@ function treeGeo(kind, k, rich, paint) {
     for (const a of [0.3, 1.35, 2.4]) b.card(V(0, hi - 0.42, 0), V(0, 0.62, 0), V(Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4), CELL.pine, V(0, hi - 2, 0), col.set(leafHi).multiplyScalar(0.92), 1);
     return b.done();
   }
+  if (kind === 'palm') {
+    // A ringed, gently curving trunk and a crown of long fronds that rise, then droop.
+    const n = rich ? 6 : 3, at = (t) => V(0.5 * Math.sin(t * 1.9) * (1 - t) * 2.2, t * k.canY, 0);
+    for (let i = 0; i < n; i++) { const a = at(i / n), e = at((i + 1) / n), r = k.trunkR * (1.35 - (i / n) * 0.65), h = a.distanceTo(e), g = new THREE.CylinderGeometry(r * 0.94, r * (rich ? 0.8 : 0.96), h * 1.04, rich ? 7 : 4, 1, true).translate(0, h / 2, 0); g.rotateZ(-Math.atan2(e.x - a.x, e.y - a.y)); g.translate(a.x, a.y, 0); b.solid(g, bark[0], bark[1], a.y - 0.3, a.y + h, 0); }
+    const top = k.canY; b.solid(new THREE.SphereGeometry(0.34, 7, 5).translate(0, top, 0), coreLo, coreHi, top - 0.4, top + 0.4, 0);
+    if (rich) for (let i = 0; i < 4; i++) b.solid(new THREE.SphereGeometry(0.18, 5, 3).translate(Math.cos(i * 1.3) * 0.3, top - 0.3, Math.sin(i * 1.3) * 0.3), '#4a3a1c', '#8a7430', top - 0.5, top, 0);
+    const m = V(0, top - 2.2, 0), c = CELL.pine, half = (c[0] + c[2]) / 2, count = rich ? 15 : 9;
+    for (let i = 0; i < count; i++) {
+      const a = i * 2.4 + R() * 0.3, rise = 0.95 - (i / count) * 1.25 + R() * 0.12, l = k.canR * (0.86 + R() * 0.26), dir = V(Math.cos(a), 0, Math.sin(a)), side = V(-Math.sin(a), 0, Math.cos(a)), wide = k.canR * (rich ? 0.24 : 0.3);
+      const p0 = V(0, top, 0), p1 = p0.clone().addScaledVector(dir, Math.cos(rise) * l * 0.5).add(V(0, Math.sin(rise) * l * 0.5, 0)), p2 = p1.clone().addScaledVector(dir, Math.cos(rise - 1) * l * 0.55).add(V(0, Math.sin(rise - 1) * l * 0.55, 0));
+      col.set(leafLo).lerp(c2.set(leafHi), 0.2 + R() * 0.3 + Math.max(0, rise) * 0.35).multiplyScalar(0.85 + R() * 0.3);
+      for (const [p, q, u0, u1] of [[p0, p1, c[0], half], [p1, p2, half, c[2]]]) for (const s of rich ? [-1, 1] : [0]) {
+        // Each half of the frond hangs from its middle rib like a tent.
+        const cc = p.clone().add(q).multiplyScalar(0.5), u = q.clone().sub(p).multiplyScalar(0.5);
+        if (!s) b.card(cc, u, side.clone().multiplyScalar(wide), [u0, c[1], u1, c[3]], m, col, 1);
+        else { const w = side.clone().multiplyScalar(s * wide * 0.48).add(V(0, -wide * 0.24, 0)), mv = (c[1] + c[3]) / 2; b.card(cc.add(w), u, w, [u0, s > 0 ? c[1] : c[3], u1, mv], m, col, 1); }
+      }
+    }
+    return b.done();
+  }
   const mid = V(0, k.canY - k.canH * 0.35, 0), blobs = [];
   if (kind === 'round' || kind === 'juniper') {
     limb(k.trunkR * 1.25, k.trunkR * 0.6, k.canY - 1); limb(k.trunkR * 0.5, k.trunkR * 0.25, 2.6, 0, 0, 0.3, 0.6, k.canY - k.canH - 0.6); limb(k.trunkR * 0.5, k.trunkR * 0.25, 2.6, 0, 0, -0.4, -0.55, k.canY - k.canH - 0.9);

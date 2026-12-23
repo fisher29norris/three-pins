@@ -142,6 +142,7 @@ export function buildCourse(def) {
     if (f < 13 || sdGreen(x, d) < 14 || sdWater(x, d) < 8 || sdTee(x, d) < 13 || sdSand(x, d) < 6) continue;
     if (keep > sstep(6, 34, f) + 0.12) continue;
     // Keep the view from the tee and the opening shot clear.
+    if (def.clearing && Math.abs(x - def.clearing.x) < def.clearing.rx && Math.abs(d - def.clearing.d) < def.clearing.rd) continue;
     if (d < (def.clearTo ?? 95) && Math.abs(x - d * (def.clearLean ?? 0.08)) < 24) continue;
     let ok = true;
     for (const t of trees) {

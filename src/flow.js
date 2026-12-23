@@ -7,7 +7,7 @@ import { PLAYER } from './ui/colors.js';
 import { table, askName, askPlayers, el } from './ui/screens.js';
 import { drawPicture } from './ui/picture.js';
 
-const SAY = { 'old-oak': 'Past the oak or over the pond', 'lantern-island': 'All carry, one small island', 'redleaf-river': 'The long way round, or jump the river', 'salt-wind': 'Hug the shore for a short approach', 'copper-canyon': 'A hundred feet straight down', snowline: 'Cut off as much lake as you dare' };
+const SAY = { stormkeep: 'Thread the pot bunkers, then clear the burn', 'northern-light': 'A thin green beside black water', 'sunken-temple': 'Water twice, or island to island', 'old-oak': 'Past the oak or over the pond', 'lantern-island': 'All carry, one small island', 'redleaf-river': 'The long way round, or jump the river', 'salt-wind': 'Hug the shore for a short approach', 'copper-canyon': 'A hundred feet straight down', snowline: 'Cut off as much lake as you dare' };
 const $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname;
 const list = (n) => (n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1]);
 
@@ -50,7 +50,7 @@ export function createFlow(G) {
   function pickHole() {
     if (!$('hRows').firstChild) $('hRows').replaceChildren(...HOLES.map((h, i) => {
       const b = el('button', 'hrow'), im = el('img'), t = el('span'), yd = Math.round(h.route.reduce(([s, x, d], [a, c]) => [s + Math.hypot(a - x, c - d), a, c], [0, h.tee.x, h.tee.d])[0] / 0.9144); im.src = `./holes/${h.id}.jpg`; im.alt = ''; im.onerror = () => im.remove();
-      t.append(el('b', '', h.name), el('small', '', `Par ${h.par} \u00b7 ${yd} yd`), el('small', 'say', SAY[h.id])); b.append(im, t); b.onclick = () => { G.sfx.tap(); G.free(i); }; return b;
+      const size = el('small', '', `Par ${h.par} \u00b7 ${yd} yd`); if (h.hard) size.append(el('em', '', 'Hard')); t.append(el('b', '', h.name), size, el('small', 'say', SAY[h.id])); b.append(im, t); b.onclick = () => { G.sfx.tap(); G.free(i); }; return b;
     })); show('holes', false);
   }
   tap('hBack', home);

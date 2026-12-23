@@ -4,7 +4,7 @@ const oak = {
   sun: [-0.7, 0.5, -0.51], sunColor: [1, 0.83, 0.6], sunPower: 4.5, skyLight: 0xa9cfe6, groundLight: 0x64703a, fill: 1.5, exposure: 0.86,
   horizon: [0.8, 0.8, 0.66], glow: [1.7, 1.08, 0.46], mid: [0.16, 0.45, 0.78], top: [0.05, 0.22, 0.52], halo: [1, 0.72, 0.36],
   cloudLo: [0.66, 0.74, 0.8], cloudHi: [1.16, 1.06, 0.9], cloudSun: [1.3, 1.05, 0.7], wisp: [0.9, 0.9, 0.88],
-  clouds: 1, stars: 0, disc: 1, // banks of cloud, stars, sun disc
+  clouds: 1, stars: 0, disc: 1, aurora: 0, // banks of cloud, stars, sun disc, northern lights
   fog: 0.0014, mist: 0.5, mistTop: 10,
   turf: { roughLo: [0.06, 0.135, 0.035], roughHi: [0.115, 0.205, 0.05], dry: [0.2, 0.2, 0.075], fairLo: [0.105, 0.235, 0.055], fairHi: [0.175, 0.325, 0.08], fringe: [0.135, 0.275, 0.065], greenLo: [0.165, 0.355, 0.1], greenHi: [0.23, 0.44, 0.135], teeLo: [0.13, 0.28, 0.065], teeHi: [0.195, 0.37, 0.09], sand: [0.86, 0.69, 0.45], earth: [0.13, 0.1, 0.045], bank: [0.085, 0.07, 0.035], rock: [0.3, 0.27, 0.23], rockLo: [0.13, 0.115, 0.1] },
   land: [0.42, 0, 0.55, 9999], blades: 1, strata: 0,
@@ -86,5 +86,45 @@ const snow = make({
   fly: [[[70, 46, -300], [60, 0, -372]], [[8, 34, -70], [10, 2, -250]]], sight: [215, 1120], title: { x: 60, y: 2, d: 330, r: 84, h: 16, up: 16, turn: 0.15 },
 });
 
-export const THEMES = { 'old-oak': oak, 'lantern-island': lantern, 'redleaf-river': redleaf, 'salt-wind': salt, 'copper-canyon': copper, snowline: snow };
+/* A storm has just gone over the moor: slate sky ahead, gold light from behind. */
+const storm = make({ dark: true,
+  sun: [0.66, 0.36, 0.44], sunColor: [1, 0.74, 0.42], sunPower: 5, skyLight: 0x93a6bd, groundLight: 0x5c5038, fill: 1.5, exposure: 0.92,
+  horizon: [0.5, 0.5, 0.48], glow: [1.5, 0.98, 0.48], mid: [0.085, 0.115, 0.165], top: [0.03, 0.042, 0.072], halo: [1, 0.66, 0.3],
+  cloudLo: [0.05, 0.065, 0.095], cloudHi: [0.4, 0.38, 0.37], cloudSun: [1.35, 0.9, 0.46], wisp: [0.5, 0.46, 0.44], clouds: 1.25, fog: 0.0011, mist: 0.35, mistTop: 8,
+  turf: { roughLo: [0.085, 0.095, 0.04], roughHi: [0.17, 0.165, 0.065], dry: [0.2, 0.1, 0.16], fairLo: [0.095, 0.21, 0.05], fairHi: [0.165, 0.3, 0.075], fringe: [0.13, 0.25, 0.06], sand: [0.82, 0.7, 0.5], bank: [0.07, 0.055, 0.04], rock: [0.27, 0.26, 0.26], rockLo: [0.11, 0.105, 0.11] },
+  water: { deep: [0.008, 0.022, 0.03], shallow: [0.06, 0.05, 0.035], foam: 0.5 }, land: [0.32, 0.9, 0.5, 9999], blades: 1.25,
+  trees: { pine: ['#121f12', '#26391f', '#37502b', '#6d7c42'], round: ['#3a2f12', '#6f5a22', '#7c6a26', '#b8963a'], bark: ['#2a221c', '#5e5040'] }, turning: [0, 0],
+  backdrop: { pine: 0.8, count: 90, hills: [30, 24] }, plants: { reeds: 0.6, tall: 3, shrubs: 1.6, shrub: ['#2c1830', '#5c3862', '#93609c'], tallTint: '#a06aa6' }, birds: { color: [0.03, 0.03, 0.04], n: 9, r: 26, at: [46, 48, 500] }, ducks: false,
+  dress: { rows: [[62, 418, 0.9, 15, 18, 3], [10, 412, -0.9, 13, 13, 2]] },
+  fly: [[[-34, 34, -300], [40, 6, -440]], [[-12, 30, -70], [6, 4, -260]]], sight: [48, 500], title: { x: 34, y: 9, d: 400, r: 76, h: 12, up: 25, turn: -0.12 },
+});
+
+/* Deep winter night: a full moon, frost on everything and the northern lights overhead. */
+const night = make({ dark: true,
+  sun: [0.62, 0.62, -0.1], sunColor: [0.66, 0.8, 1], sunPower: 2.7, skyLight: 0xa2b6dc, groundLight: 0x5a6c7c, fill: 1.9, exposure: 1.0,
+  horizon: [0.1, 0.24, 0.32], glow: [0.24, 0.36, 0.5], mid: [0.03, 0.08, 0.17], top: [0.01, 0.022, 0.07], halo: [0.5, 0.64, 0.9],
+  cloudLo: [0.04, 0.08, 0.14], cloudHi: [0.13, 0.22, 0.32], cloudSun: [0.6, 0.75, 1], wisp: [0.08, 0.16, 0.22], clouds: 0.25, stars: 2.2, disc: 1.2, aurora: 0.62, fog: 0.0011, mist: 0.3, mistTop: 5,
+  turf: { roughLo: [0.22, 0.31, 0.38], roughHi: [0.44, 0.55, 0.66], dry: [0.5, 0.6, 0.7], fairLo: [0.085, 0.23, 0.09], fairHi: [0.15, 0.34, 0.13], fringe: [0.13, 0.31, 0.12], greenLo: [0.15, 0.4, 0.14], greenHi: [0.22, 0.52, 0.19], teeLo: [0.09, 0.26, 0.14], teeHi: [0.14, 0.35, 0.18], sand: [0.8, 0.7, 0.58], earth: [0.14, 0.17, 0.2], bank: [0.42, 0.53, 0.64], rock: [0.17, 0.2, 0.25], rockLo: [0.07, 0.085, 0.12] },
+  water: { deep: [0.004, 0.028, 0.055], shallow: [0.05, 0.2, 0.26], foam: 0.5 }, land: [0.36, 0.8, 0.5, 9999], blades: 0.55,
+  trees: { pine: ['#0e2028', '#2c4a58', '#3c6470', '#cfe2f0'], round: ['#0e2028', '#2c4a58', '#3c6470', '#cfe2f0'], bark: ['#1c1a1e', '#4a4650'] }, turning: [0, 0],
+  backdrop: { pine: 1, count: 300, hills: [26, 14] }, plants: { reeds: 0, tall: 0.5, shrubs: 0.5, shrub: ['#1c3440', '#4a6c7c', '#a8c4d4'], tallTint: '#a8bccc' }, birds: false, ducks: false,
+  dress: { rows: [[-38, 214, -0.7, 17, 18, 3], [-46, 188, -1.4, 14, 12, 2]] },
+  fly: [[[34, 26, -120], [-8, 4, -190]], [[10, 24, -30], [-4, 4, -170]]], sight: [-14, 312], title: { x: -4, y: 3, d: 196, r: 62, h: 9, up: 24, turn: 0.25 },
+});
+
+/* Warm early morning in the tropics: white clouds, bright lagoon, deep green jungle. */
+const jungle = ['#12300f', '#2c5c1c', '#33722a', '#86b444'];
+const tropic = make({
+  sun: [0.58, 0.52, 0.3], sunColor: [1, 0.89, 0.68], sunPower: 4.8, skyLight: 0xaedcf0, groundLight: 0x6c8448, fill: 1.6, exposure: 0.84,
+  horizon: [0.82, 0.9, 0.86], glow: [1.4, 1.14, 0.76], mid: [0.13, 0.52, 0.78], top: [0.025, 0.22, 0.56], halo: [1, 0.84, 0.56],
+  cloudLo: [0.7, 0.8, 0.88], cloudHi: [1.28, 1.22, 1.12], cloudSun: [1.35, 1.18, 0.9], clouds: 1.15, fog: 0.0011, mist: 0.55, mistTop: 9,
+  turf: { roughLo: [0.05, 0.15, 0.03], roughHi: [0.11, 0.24, 0.045], dry: [0.2, 0.25, 0.06], fairLo: [0.1, 0.26, 0.05], fairHi: [0.17, 0.36, 0.075], fringe: [0.13, 0.3, 0.06], sand: [0.96, 0.86, 0.66], bank: [0.74, 0.62, 0.42], rock: [0.3, 0.29, 0.24], rockLo: [0.12, 0.13, 0.09] },
+  water: { deep: [0.004, 0.13, 0.17], shallow: [0.08, 0.42, 0.38], foam: 0.7, shine: 0.36 }, land: [0.4, 0.4, 1.1, 9999],
+  trees: { palm: ['#3c3020', '#6a5436', '#3f7f24', '#a3c648'], round: jungle, bark: ['#4e3e2c', '#a08a68'] }, turning: [0, 0],
+  backdrop: { pine: 0.42, count: 240, hills: [34, 22] }, plants: { reeds: 0.3, tall: 0.8, shrubs: 2, shrub: ['#123312', '#2f6a20', '#64a836'], tallTint: '#9cba4c' }, birds: { color: [0.9, 0.16, 0.08], n: 7, r: 30, at: [-128, 40, 440] }, ducks: false,
+  dress: { rows: [[-150, 446, -1.3, 16, 18, 3], [-128, 464, -0.2, 15, 14, 2]] },
+  fly: [[[-52, 44, -300], [-126, 6, -470]], [[-10, 38, -80], [-30, 0, -270]]], sight: [-150, 536], title: { x: -126, y: 5, d: 446, r: 88, h: 9, up: 25, turn: 0.12 },
+});
+
+export const THEMES = { 'old-oak': oak, 'lantern-island': lantern, 'redleaf-river': redleaf, 'salt-wind': salt, 'copper-canyon': copper, snowline: snow, stormkeep: storm, 'northern-light': night, 'sunken-temple': tropic };
 export const themeOf = (def) => THEMES[def.id] || oak;

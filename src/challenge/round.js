@@ -10,10 +10,12 @@ export function drawHole(R, h = 0, not = []) {
   const free = HOLES[h].pins.map((_, i) => i).filter((i) => !not.includes(i)), pin = free[Math.floor(R() * free.length)];
   const mph = 2 + Math.floor(R() * 12), dir = Math.floor(R() * WINDS); return { h, pin, mph, dir };
 }
-/** One opener, one par 3, one par 5, in that order. `open` asks for a particular opener. */
+/** One opener, one par 3, one par 5, in that order, and always at least one of the hard ones. `open` asks for a particular opener. */
 export function newRound(R, id = randomId(24), open = -1) {
-  const pick = (role) => { const list = HOLES.map((_, i) => i).filter((i) => roleOf(HOLES[i]) === role); return list[Math.floor(R() * list.length)]; };
-  return { rules: RULES, id, holes: ['open', 'three', 'five'].map((role) => { const h = pick(role); return drawHole(R, role === 'open' && open >= 0 ? open : h); }) };
+  const pick = (role, hard) => { const list = HOLES.map((_, i) => i).filter((i) => roleOf(HOLES[i]) === role && (!hard || HOLES[i].hard)); return list[Math.floor(R() * list.length)]; };
+  const roles = ['open', 'three', 'five'], holes = roles.map((role) => pick(role)); if (open >= 0) holes[0] = open;
+  if (!holes.some((h) => HOLES[h].hard)) { const i = open >= 0 ? 1 + Math.floor(R() * 2) : Math.floor(R() * 3); holes[i] = pick(roles[i], true); }
+  return { rules: RULES, id, holes: holes.map((h) => drawHole(R, h)) };
 }
 /** kind: 'round' counts, 'pass' is several people on one phone, 'again' is a replay for practice. */
 export const newRun = (kind, round, players) => ({ kind, round, players: players.map((p) => ({ id: p.id, name: p.name, color: p.color, t: 0, scores: [], shots: Array.from({ length: ROUND }, () => []) })), at: Date.now() });

@@ -86,7 +86,7 @@ function tend(ms) { if (!sprout || sprout.ready) return true; const t = performa
 function enter(w) {
   const old = world; world = w; ({ def: hole, course } = w); w.terrain.use(); scene.add(w.group);
   const t = themeOf(hole), [x0, x1, d0, d1] = hole.bounds, cx = (x0 + x1) / 2, cz = -(d0 + d1) / 2, r = (d1 - d0) / 2 + 22;
-  setMood(t); scene.fog.color.copy(MOOD.horizon); scene.fog.far = t.fog; renderer.toneMappingExposure = t.exposure;
+  setMood(t); $('app').classList.toggle('dark', !!t.dark); scene.fog.color.copy(MOOD.horizon); scene.fog.far = t.fog; renderer.toneMappingExposure = t.exposure;
   hemi.color.set(t.skyLight); hemi.groundColor.set(t.groundLight); hemi.intensity = t.fill; sun.color.copy(MOOD.sunColor); sun.intensity = t.sunPower;
   sun.position.set(cx, 0, cz).addScaledVector(MOOD.sun, 480); sun.target.position.set(cx, 0, cz); sun.target.updateMatrixWorld();
   Object.assign(sun.shadow.camera, { left: -r, right: r, top: r * 0.86, bottom: -r * 0.86, near: 100, far: 900 }); sun.shadow.camera.updateProjectionMatrix();
@@ -866,6 +866,7 @@ $('mHints').onclick = () => { sfx.tap(); seenHints = 0; aimed = false; try { loc
 $('mRestart').onclick = () => { sfx.tap(); menu(false); const h = freeHole; setHole(h, [], [], store.me().color); setupShot(true); };
 $('mLeave').onclick = () => { sfx.tap(); menu(false); flow.home(); };
 $('mName').onclick = () => { sfx.tap(); menu(false); flow.rename(); };
+addEventListener('pagehide', () => { if (run && turn(run)) store.saveRun(run); }); // a shot hit in the last moment before closing still counts
 document.addEventListener('visibilitychange', () => { sleep(document.hidden); quality.reset(); });
 
 new ResizeObserver(resize).observe(app);

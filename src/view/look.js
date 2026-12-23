@@ -10,7 +10,7 @@ const color = () => live(new THREE.Color());
 export const MOOD = {
   sun: live(new THREE.Vector3(-0.7, 0.5, -0.51).normalize()), sunColor: new THREE.Color(),
   horizon: color(), glow: color(), mid: color(), top: color(), halo: color(), cloudLo: color(), cloudHi: color(), cloudSun: color(), wisp: color(),
-  air: live(new THREE.Vector3()), sky: live(new THREE.Vector3()), // mist, mist top, unused; cloud banks, stars, sun disc
+  air: live(new THREE.Vector3()), sky: live(new THREE.Vector4()), // mist, mist top, unused; cloud banks, stars, sun disc, northern lights
 };
 const TURF = ['roughLo', 'roughHi', 'dry', 'fairLo', 'fairHi', 'fringe', 'greenLo', 'greenHi', 'teeLo', 'teeHi', 'sand', 'earth', 'bank', 'rock', 'rockLo'];
 export const turfColors = { value: TURF.map(() => new THREE.Vector3()) };
@@ -25,7 +25,7 @@ const AIR = { uSunD: { value: MOOD.sun }, uGlow: { value: MOOD.glow }, uAir: { v
 export function setMood(t) {
   MOOD.sun.set(...t.sun).normalize(); MOOD.sunColor.setRGB(...t.sunColor);
   for (const k of ['horizon', 'glow', 'mid', 'top', 'halo', 'cloudLo', 'cloudHi', 'cloudSun', 'wisp']) MOOD[k].setRGB(...t[k]);
-  MOOD.air.set(t.mist, t.mistTop, 0); MOOD.sky.set(t.clouds, t.stars, t.disc);
+  MOOD.air.set(t.mist, t.mistTop, 0); MOOD.sky.set(t.clouds, t.stars, t.disc, t.aurora);
   landShape.uLand.value.set(...t.land); landShape.uBlade.value = t.blades; landShape.uStrata.value = t.strata;
   TURF.forEach((n, i) => turfColors.value[i].set(...t.turf[n])); waterColors.uDeep.value.setRGB(...t.water.deep); waterColors.uShallow.value.setRGB(...t.water.shallow); waterColors.uFoam.value = t.water.foam; waterColors.uShine.value = t.water.shine;
 }
@@ -96,13 +96,23 @@ export function buildSky(renderer, uniforms) {
   const m = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 20), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthFunc: THREE.LessEqualDepth, fog: false, uniforms: { ...SKY_UNIFORMS, uC: { value: tile }, uT: uniforms.time },
     vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = gl_Position.w * .999999; }',
-    fragmentShader: `varying vec3 v; uniform sampler2D uC; uniform float uT; uniform vec3 uCloudLo; uniform vec3 uCloudHi; uniform vec3 uCloudSun; uniform vec3 uWisp; uniform vec3 uSky; ${SKY_GLSL}
+    fragmentShader: `varying vec3 v; uniform sampler2D uC; uniform float uT; uniform vec3 uCloudLo; uniform vec3 uCloudHi; uniform vec3 uCloudSun; uniform vec3 uWisp; uniform vec4 uSky; ${SKY_GLSL}
       void main(){ vec3 d = normalize(v); vec3 c = skyBase(d); float s = max(dot(d, uSunD), 0.), h = max(d.y, 0.);
         if (uSky.y > .01) {
           // Stars: one in a few of the cells of a grid wrapped round the sky, each with its own slow twinkle.
           vec3 g = d * 90., id = floor(g), f = fract(g) - .5; float r = fract(sin(dot(id, vec3(12.99, 78.23, 37.72))) * 43758.5);
           vec3 off = (vec3(fract(r * 7.1), fract(r * 13.7), fract(r * 23.3)) - .5) * .6; float star = smoothstep(.11, .0, length(f - off)) * step(.93, r);
           c += vec3(.95, .95, 1.1) * star * uSky.y * smoothstep(.04, .4, h) * (.65 + .35 * sin(uT * (1. + fract(r * 31.) * 2.) + r * 60.)) * (.4 + fract(r * 51.));
+        }
+        if (uSky.w > .01) {
+          // Northern lights: two curtains that fold and drift, sharp along the hem and fading upwards.
+          for (int i = 0; i < 2; i++) {
+            float k = float(i), az0 = atan(d.x, -d.z), wave = texture2D(uC, vec2(az0 * .16 + k * .37 + uT * .0012, .3 + k * .4)).r - .5;
+            float hem = .2 + k * .17 + wave * .75 + .05 * sin(az0 * 3. + k * 2.), up = h - hem;
+            float rays = .45 + .9 * texture2D(uC, vec2(az0 * 1.5 + wave * 1.4 + uT * .003 * (1. - 2. * k), .7 + h * .05)).r, body = smoothstep(-.012, .035, up) * exp(-max(up, 0.) * (6.5 - k * 2.));
+            float patchy = smoothstep(.36, .62, texture2D(uC, vec2(az0 * .23 - uT * .0009, .11 + k * .5)).r);
+            c += mix(vec3(.08, .95, .5), vec3(.42, .16, .8), smoothstep(.05, .34, up)) * body * rays * rays * patchy * (.85 - .3 * k) * uSky.w;
+          }
         }
         // High thin cloud, stretched by the breeze.
         vec2 p = d.xz / (h + .16); vec4 a = texture2D(uC, p * vec2(.09, .16) + uT * .0006);

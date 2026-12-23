@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { encode, decode, merge, standings, total, cleanName, LINK_LIMIT, LinkError, roundKey } from '../src/challenge/codec.js';
 import { newRound, newRun, turn, endHole, checkRun } from '../src/challenge/round.js';
-import { HOLES } from '../src/sim/holes/index.js';
+import { HOLES, roleOf } from '../src/sim/holes/index.js';
 import { buildCourse } from '../src/sim/course.js';
 import { conditions, playHoleNow } from '../src/sim/play.js';
 import { CLUBS, PUTTER, YD } from '../src/sim/clubs.js';
@@ -81,10 +81,14 @@ test('links already sent keep working', async () => {
     d.results.forEach((q, i) => q.shots && q.shots.forEach((l, h) => { const def = d.round.holes[h], r = playHoleNow(courses[def.h], conditions(HOLES[def.h], def), l.map(([c, a, p, k, s]) => ({ c, a, p, k, s }))); assert.equal(r.strokes, q.scores[h]); assert.deepEqual([r.ball.x, r.ball.z], ends[i][h]); }));
   }
 });
+test('every round has a hard hole, whichever opener is asked for', () => {
+  const Q = rng(3); for (let i = 0; i < 300; i++) { const open = [-1, 0, 3, 6][i % 4], r = newRound(Q, i, open); assert.ok(r.holes.some((h) => HOLES[h.h].hard)); assert.deepEqual(r.holes.map((h) => roleOf(HOLES[h.h])), ['open', 'three', 'five']); if (open >= 0) assert.equal(r.holes[0].h, open); }
+});
+
 // WRITE_SENT=1 adds rounds on the newest holes. It never touches the ones already there: those are in people's messages.
 if (process.env.WRITE_SENT) {
   const fs = await import('node:fs'), f = new URL('./sent-links.json', import.meta.url), list = JSON.parse(fs.readFileSync(f));
-  for (const [id, ids] of [[2001, [0, 1, 2]], [2002, [3, 4, 5]]]) {
+  for (const [id, ids] of [[2001, [0, 1, 2]], [2002, [3, 4, 5]], [2003, [6, 7, 8]]]) {
     const Q = rng(id), r = { ...newRound(rng(id), id), holes: ids.map((h, i) => ({ h, pin: i, mph: 3 + i * 3, dir: (i * 5) % 16 })) }, three = ['Sam', 'Riley', 'Jo'].map((n, i) => golfer(id + i, n, r, Q, 600000 + i));
     if (!list.some((l) => l.key === roundKey(r))) list.push({ made: 'format 1, rules 1', link: encode(r, three.map(strip), Infinity), key: roundKey(r), ends: three.map((q) => q.ends.map((b) => [b.x, b.z])) });
   }
