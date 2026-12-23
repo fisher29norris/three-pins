@@ -56,7 +56,7 @@ const salt = make({
   water: { deep: [0.006, 0.1, 0.22], shallow: [0.06, 0.32, 0.34], foam: 1.1, shine: 0.13 }, land: [0.2, 0.8, 2.1, 9999], blades: 1.35,
   backdrop: { count: 0, hills: [9, 7] }, plants: { reeds: 0, tall: 4, shrubs: 0, tallTint: '#c2b272' }, birds: { color: [0.95, 0.96, 0.98], n: 9, r: 42, at: [70, 26, 400] }, ducks: false,
   dress: { rows: [[2, 384, -0.5, 18, 18, 3], [30, 392, 0.1, 16, 16, 2]] },
-  fly: [[[-26, 40, -262], [46, 0, -372]], [[-10, 34, -70], [30, 0, -260]]], sight: [76, 452], title: { x: 44, y: 3, d: 384, r: 66, h: 12, up: 9, turn: -0.33 },
+  fly: [[[-26, 40, -262], [46, 0, -372]], [[-10, 34, -70], [30, 0, -260]]], sight: [76, 452], title: { x: 44, y: 3, d: 384, r: 76, h: 12, up: 16, turn: -0.3 },
 });
 
 /* Late afternoon in the desert: everything glows red. */
