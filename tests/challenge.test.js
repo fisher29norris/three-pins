@@ -88,7 +88,7 @@ test('every round has a hard hole, whichever opener is asked for', () => {
 // WRITE_SENT=1 adds rounds on the newest holes. It never touches the ones already there: those are in people's messages.
 if (process.env.WRITE_SENT) {
   const fs = await import('node:fs'), f = new URL('./sent-links.json', import.meta.url), list = JSON.parse(fs.readFileSync(f));
-  for (const [id, ids] of [[2001, [0, 1, 2]], [2002, [3, 4, 5]], [2003, [6, 7, 8]], [2004, [10, 9, 11]], [2005, [13, 12, 14]]]) {
+  for (const [id, ids] of [[2001, [0, 1, 2]], [2002, [3, 4, 5]], [2003, [6, 7, 8]], [2004, [10, 9, 11]], [2005, [13, 12, 14]], [2006, [16, 15, 17]]]) {
     const Q = rng(id), r = { ...newRound(rng(id), id), holes: ids.map((h, i) => ({ h, pin: i, mph: 3 + i * 3, dir: (i * 5) % 16 })) }, three = ['Sam', 'Riley', 'Jo'].map((n, i) => golfer(id + i, n, r, Q, 600000 + i));
     if (!list.some((l) => l.key === roundKey(r))) list.push({ made: 'format 1, rules 1', link: encode(r, three.map(strip), Infinity), key: roundKey(r), ends: three.map((q) => q.ends.map((b) => [b.x, b.z])) });
   }
